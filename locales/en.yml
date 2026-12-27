@@ -1,0 +1,210 @@
+app:
+  name: API Client
+  title: "%{name} - API Client"
+tab:
+  start: Start
+menu:
+  file: File
+  request: Request
+  view: View
+  help: Help
+  env: Environment
+  language: Language
+act:
+  open_folder: Open project folder…
+  recent: Recent projects
+  no_recent: No projects yet
+  clear_recent: Clear list
+  new_window: New window
+  save: Save
+  save_all: Save all
+  rescan: Read folder again
+  show_folder: Open in file manager
+  show_file: Show file in folder
+  close_project: Close project
+  close_window: Close window
+  new_request: New request
+  duplicate: Duplicate
+  rename: Rename
+  delete: Delete
+  send: Send
+  cancel: Cancel sending
+  copy_curl: Copy as curl
+  import_curl: Import from curl…
+  redirects: Follow redirects (3xx)
+  search: Find request
+  history: History
+  status_bar: Status bar
+  edit_env: Edit environment…
+  new_env: New environment…
+  about: About API Client
+tool:
+  history: History
+env:
+  clear_script_vars: "Clear %{n} variables set by scripts"
+  none: No environment
+  tip: Environment for the {{…}} variables
+  prod_tip: "Production environment: requests go to the real system"
+  new_title: New environment
+  edit_title: "Environment %{n}"
+  name: "Name:"
+  var: variable
+  hint: "Use them in requests as {{name}}. Saved as a JSON file in the project's env/ folder."
+side:
+  search: Find (Ctrl+P)
+  drafts: Drafts
+  empty: "No requests yet. Press + to make one, or paste a curl command into the URL bar."
+  no_match: No request matches.
+  group_empty: (empty)
+  new_in_group: New request in this group
+  history: Sent requests
+  clear_history: Clear
+  no_history: Nothing sent from this project yet.
+  failed: failed
+req:
+  scripts: "Scripts"
+  none: Pick a request on the left, or press Ctrl+N for a new one.
+  name_hint: Request name
+  untitled: New request
+  copy_of: "%{n} (copy)"
+  save_draft: Save…
+  unsaved: Not saved
+  method: Method
+  url_hint: "Type a URL, e.g. {{host}}/users, or paste a curl command"
+  copy_curl: Copy curl
+  copy_curl_tip: Copy as a curl command (variables replaced)
+  send: Send
+  cancel: Cancel
+  params: Params
+  auth: Auth
+  headers: Headers
+  body: Body
+  auto_headers: "Added when sending: Content-Type from Body, Authorization from Auth, User-Agent: wapi."
+kv:
+  key: Key
+  value: Value
+  param: parameter
+  header: header
+  field: field
+  value_hint: value
+  enabled: Turn this row on or off
+  remove: Remove row
+auth:
+  type: "Type:"
+  none: None
+  bearer: Bearer token
+  basic: Basic (name + password)
+  none_hint: This request sends no credentials.
+  token: "Token:"
+  bearer_hint: "Sent as the header Authorization: Bearer <token>. Keep the token in an environment, e.g. {{token}}."
+  username: "Name:"
+  password: "Password:"
+body:
+  none: None
+  text: Text
+  form: Form
+  format: Format
+  format_tip: Lay the JSON out for reading
+  valid: ✓ Valid JSON
+  invalid: "✗ JSON error at line %{l}, column %{c}"
+  none_hint: This request has no body.
+resp:
+  tests: "Tests"
+  console: "Console"
+  title: Response
+  body: Body
+  headers: Headers
+  raw: Raw
+  copy: Copy
+  empty: "Press Send (Ctrl+Enter) to see the response."
+  sending: "Sending… %{t} s"
+  cancelled: Cancelled.
+  no_body: (no body)
+json:
+  copy_value: Copy value
+  copy_path: Copy path
+  expand_all: Expand all
+  collapse_all: Collapse all
+status:
+  draft: Draft, not saved as a file
+  missing: "Missing variables: %{v}"
+  url_tip: URL that will be sent (variables replaced)
+vars:
+  undefined: "%{n}: not in the environment"
+toast:
+  copied: Copied.
+  curl_copied: curl command copied.
+  curl_imported: curl command imported.
+  curl_skipped: "curl command imported (skipped: %{s})"
+curl:
+  title: Import from curl
+  hint: Paste a curl command. It becomes a new draft request.
+  import: Import
+save:
+  title: Save request
+  name: "Name:"
+  group: "Group:"
+  group_hint: (top level)
+  top_level: (top level)
+  file: "File: %{f}"
+delete:
+  title: "Delete \"%{n}\"?"
+  file: The request file goes to the Trash.
+  draft: The draft is deleted.
+unsaved:
+  title: "Save the changes in %{p}?"
+  save: Save
+  dont_save: Don't save
+dlg:
+  ok: OK
+  cancel: Cancel
+  open_folder: Open project folder
+welcome:
+  tagline: Send requests to APIs, one tab per project folder.
+  open: Open project folder…
+  hint: "Requests are *.req.json files, groups are sub-folders, environments are env/*.json."
+  recent: Recent
+  no_recent: No project opened yet.
+about:
+  title: About API Client
+  version: "Version %{v}"
+  desc: Windows 11 style API client for Linux, written with egui.
+  license: Free software · GPL-3.0-or-later
+err:
+  open: "Cannot open %{p}: %{e}"
+  not_dir: not a folder
+  save: "Cannot save: %{e}"
+  no_project: No project is open.
+  no_url: No URL yet.
+  timeout: Timed out, the server did not answer.
+  host: Server not found (wrong name, or no network).
+  connect: Cannot connect to the server.
+  refused: The server refused the connection (not running, or wrong port).
+  too_big: "Response too large (over %{n})."
+  curl: "Cannot read the curl command: %{e}"
+  bad_group: Invalid group name.
+  bad_env: Invalid environment name.
+  env_exists: "Environment %{n} exists already."
+  trash: Cannot move the file to the Trash.
+
+script:
+  pre: "Pre-request"
+  post: "Post-response"
+  insert: "Insert:"
+  pre_hint: "// runs before sending, e.g.\npm.environment.set(\"ts\", Date.now());"
+  post_hint: "// runs once the response is in, e.g.\npm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+  help: "JavaScript (QuickJS) with pm.environment, pm.request, pm.response, pm.test, pm.expect, console.log. Variables set by scripts are kept by wapi, never written into env/*.json."
+  pre_failed: "The pre-request script failed, the request was not sent: %{e}"
+  too_long: "The script ran for more than %{s} seconds and was stopped."
+  no_output: "The script ran, no output."
+  not_sent: "the request was not sent"
+  line: "line %{n}"
+  vars_set: "set: %{v}"
+snippet:
+  status: "Status 200"
+  save_token: "Save token"
+  time: "Under 500 ms"
+  field: "Has id"
+  log: "Log"
+  set_var: "Set variable"
+  header: "Add header"

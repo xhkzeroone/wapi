@@ -1,0 +1,5 @@
+{
+  "name": "Hủy đơn",
+  "method": "DELETE",
+  "url": "{{host}}/orders/7"
+}

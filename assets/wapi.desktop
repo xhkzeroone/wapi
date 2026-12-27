@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=API Client
+GenericName=API Client
+GenericName[vi]=Công cụ gọi API
+Comment=Send HTTP requests to APIs, one tab per project folder
+Comment[vi]=Gửi request HTTP tới API, mỗi thư mục project là một tab
+Exec=wapi %F
+Icon=wapi
+Terminal=false
+StartupNotify=true
+StartupWMClass=wapi
+Categories=Development;WebDevelopment;
+Keywords=api;http;rest;request;curl;postman;json;
+MimeType=inode/directory;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New window
+Name[vi]=Cửa sổ mới
+Exec=wapi --new-window

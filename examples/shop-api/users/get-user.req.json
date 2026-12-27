@@ -1,0 +1,18 @@
+{
+  "name": "Lấy user",
+  "method": "GET",
+  "url": "{{host}}/users/42",
+  "params": [
+    {
+      "key": "include",
+      "value": "orders"
+    },
+    {
+      "key": "lang",
+      "value": "vi"
+    }
+  ],
+  "scripts": {
+    "post": "pm.test(\"Status 200\", () => pm.response.to.have.status(200));\npm.test(\"Có 3 đơn hàng\", () => {\n  pm.expect(pm.response.json().orders).to.have.lengthOf(3);\n});\npm.test(\"Trả lời dưới 500 ms\", () => pm.expect(pm.response.responseTime).to.be.below(500));\n"
+  }
+}

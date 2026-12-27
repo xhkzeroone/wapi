@@ -1,0 +1,23 @@
+[package]
+name = "wapi"
+version = "0.1.0"
+edition = "2024"
+description = "Windows 11 style API client for Linux (egui), one tab per collection folder"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/xhkzeroone/wapi"
+
+[[bin]]
+name = "wapi"
+path = "src/main.rs"
+
+[dependencies]
+w11ui = { path = "w11ui" }
+eframe = "0.38.1"
+egui = "0.38.1"
+rust-i18n = "3"
+libc = "0.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+rquickjs = "0.15"
+ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }

@@ -1,0 +1,22 @@
+{
+  "name": "Tạo đơn",
+  "method": "POST",
+  "url": "{{host}}/orders",
+  "headers": [
+    {
+      "key": "X-Trace-Id",
+      "value": "demo-1"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "token": "{{token}}"
+  },
+  "body": {
+    "type": "json",
+    "text": "{\n  \"item\": \"Trà sen\",\n  \"qty\": 2,\n  \"note\": \"ít đường\"\n}"
+  },
+  "scripts": {
+    "pre": "// mỗi đơn một mã theo dõi riêng\npm.request.headers.upsert({ key: \"X-Trace-Id\", value: \"web-\" + Date.now() });\n"
+  }
+}

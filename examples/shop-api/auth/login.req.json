@@ -1,0 +1,12 @@
+{
+  "name": "Đăng nhập",
+  "method": "POST",
+  "url": "{{host}}/login",
+  "body": {
+    "type": "json",
+    "text": "{\n  \"user\": \"lan\",\n  \"password\": \"{{password}}\"\n}"
+  },
+  "scripts": {
+    "post": "pm.test(\"Đăng nhập được\", () => pm.response.to.have.status(200));\n\n// token mới cho các request sau ({{token}})\nconst body = pm.response.json();\npm.environment.set(\"token\", body.token);\nconsole.log(\"token hết hạn sau\", body.expires_in, \"giây\");\n"
+  }
+}

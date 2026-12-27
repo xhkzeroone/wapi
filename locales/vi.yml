@@ -1,0 +1,210 @@
+app:
+  name: API Client
+  title: "%{name} - API Client"
+tab:
+  start: Bắt đầu
+menu:
+  file: Tệp
+  request: Request
+  view: Xem
+  help: Trợ giúp
+  env: Môi trường
+  language: Ngôn ngữ
+act:
+  open_folder: Mở thư mục project…
+  recent: Project gần đây
+  no_recent: Chưa có project nào
+  clear_recent: Xoá danh sách
+  new_window: Cửa sổ mới
+  save: Lưu
+  save_all: Lưu tất cả
+  rescan: Đọc lại thư mục
+  show_folder: Mở trong trình quản lý tệp
+  show_file: Hiện tệp trong thư mục
+  close_project: Đóng project
+  close_window: Đóng cửa sổ
+  new_request: Request mới
+  duplicate: Nhân bản
+  rename: Đổi tên
+  delete: Xoá
+  send: Gửi
+  cancel: Huỷ gửi
+  copy_curl: Sao chép lệnh curl
+  import_curl: Nhập từ lệnh curl…
+  redirects: Theo chuyển hướng (3xx)
+  search: Tìm request
+  history: Lịch sử
+  status_bar: Thanh trạng thái
+  edit_env: Sửa môi trường…
+  new_env: Môi trường mới…
+  about: Giới thiệu API Client
+tool:
+  history: Lịch sử
+env:
+  clear_script_vars: "Xoá %{n} biến do script đặt"
+  none: Không có môi trường
+  tip: Môi trường cho các biến {{…}}
+  prod_tip: "Đang dùng môi trường production: request sẽ đi tới hệ thống thật"
+  new_title: Môi trường mới
+  edit_title: "Môi trường %{n}"
+  name: "Tên:"
+  var: biến
+  hint: "Dùng trong request dưới dạng {{tên}}. Lưu thành tệp JSON trong thư mục env/ của project."
+side:
+  search: Tìm (Ctrl+P)
+  drafts: Nháp
+  empty: "Chưa có request nào. Nhấn + để tạo, hoặc dán một lệnh curl vào ô URL."
+  no_match: Không có request nào khớp.
+  group_empty: (trống)
+  new_in_group: Request mới trong nhóm này
+  history: Lịch sử gửi
+  clear_history: Xoá
+  no_history: Chưa gửi request nào trong project này.
+  failed: lỗi
+req:
+  scripts: "Scripts"
+  none: Chọn một request ở bên trái, hoặc nhấn Ctrl+N để tạo mới.
+  name_hint: Tên request
+  untitled: Request mới
+  copy_of: "%{n} (bản sao)"
+  save_draft: Lưu…
+  unsaved: Chưa lưu
+  method: Phương thức
+  url_hint: "Nhập URL, vd. {{host}}/users, hoặc dán lệnh curl"
+  copy_curl: Copy curl
+  copy_curl_tip: Sao chép thành lệnh curl (đã thay biến)
+  send: Gửi
+  cancel: Huỷ
+  params: Params
+  auth: Auth
+  headers: Headers
+  body: Body
+  auto_headers: "Tự thêm khi gửi: Content-Type theo Body, Authorization theo Auth, User-Agent: wapi."
+kv:
+  key: Khoá
+  value: Giá trị
+  param: tham số
+  header: header
+  field: trường
+  value_hint: giá trị
+  enabled: Bật / tắt dòng này
+  remove: Xoá dòng
+auth:
+  type: "Kiểu:"
+  none: Không có
+  bearer: Bearer token
+  basic: Basic (tên + mật khẩu)
+  none_hint: Request này không gửi thông tin xác thực.
+  token: "Token:"
+  bearer_hint: "Gửi dưới dạng header Authorization: Bearer <token>. Nên để token trong môi trường, vd. {{token}}."
+  username: "Tên:"
+  password: "Mật khẩu:"
+body:
+  none: Không có
+  text: Văn bản
+  form: Form
+  format: Định dạng
+  format_tip: Sắp xếp lại JSON cho dễ đọc
+  valid: ✓ JSON hợp lệ
+  invalid: "✗ Lỗi JSON ở dòng %{l}, cột %{c}"
+  none_hint: Request này không có body.
+resp:
+  tests: "Tests"
+  console: "Console"
+  title: Kết quả
+  body: Body
+  headers: Headers
+  raw: Raw
+  copy: Sao chép
+  empty: "Nhấn Gửi (Ctrl+Enter) để xem kết quả."
+  sending: "Đang gửi… %{t} s"
+  cancelled: Đã huỷ.
+  no_body: (không có body)
+json:
+  copy_value: Sao chép giá trị
+  copy_path: Sao chép đường dẫn
+  expand_all: Mở hết
+  collapse_all: Gập hết
+status:
+  draft: Nháp, chưa lưu thành tệp
+  missing: "Thiếu biến: %{v}"
+  url_tip: URL sẽ được gửi (đã thay biến)
+vars:
+  undefined: "%{n}: chưa có trong môi trường"
+toast:
+  copied: Đã sao chép.
+  curl_copied: Đã sao chép lệnh curl.
+  curl_imported: Đã nhập lệnh curl.
+  curl_skipped: "Đã nhập lệnh curl (bỏ qua: %{s})"
+curl:
+  title: Nhập từ lệnh curl
+  hint: Dán một lệnh curl. Nó sẽ thành một request nháp mới.
+  import: Nhập
+save:
+  title: Lưu request
+  name: "Tên:"
+  group: "Nhóm:"
+  group_hint: (ngoài cùng)
+  top_level: (ngoài cùng)
+  file: "Tệp: %{f}"
+delete:
+  title: "Xoá \"%{n}\"?"
+  file: Tệp request sẽ được chuyển vào Thùng rác.
+  draft: Bản nháp sẽ bị xoá.
+unsaved:
+  title: "Lưu thay đổi trong %{p}?"
+  save: Lưu
+  dont_save: Không lưu
+dlg:
+  ok: OK
+  cancel: Huỷ
+  open_folder: Mở thư mục project
+welcome:
+  tagline: Gửi request tới API, mỗi thư mục project là một tab.
+  open: Mở thư mục project…
+  hint: "Request là các tệp *.req.json, nhóm là thư mục con, môi trường ở env/*.json."
+  recent: Gần đây
+  no_recent: Chưa mở project nào.
+about:
+  title: Giới thiệu API Client
+  version: "Phiên bản %{v}"
+  desc: Công cụ gọi API kiểu Windows 11 cho Linux, viết bằng egui.
+  license: Phần mềm tự do · GPL-3.0-or-later
+err:
+  open: "Không mở được %{p}: %{e}"
+  not_dir: không phải thư mục
+  save: "Không lưu được: %{e}"
+  no_project: Chưa mở project nào.
+  no_url: Chưa có URL.
+  timeout: Hết thời gian chờ, máy chủ không trả lời.
+  host: Không tìm thấy máy chủ (tên miền sai hoặc không có mạng).
+  connect: Không kết nối được tới máy chủ.
+  refused: Máy chủ từ chối kết nối (chưa chạy, hoặc sai cổng).
+  too_big: "Kết quả quá lớn (hơn %{n})."
+  curl: "Không đọc được lệnh curl: %{e}"
+  bad_group: Tên nhóm không hợp lệ.
+  bad_env: Tên môi trường không hợp lệ.
+  env_exists: "Đã có môi trường %{n}."
+  trash: Không chuyển được tệp vào Thùng rác.
+
+script:
+  pre: "Trước khi gửi"
+  post: "Sau khi nhận"
+  insert: "Chèn:"
+  pre_hint: "// chạy trước khi gửi, vd.\npm.environment.set(\"ts\", Date.now());"
+  post_hint: "// chạy sau khi có kết quả, vd.\npm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+  help: "JavaScript (QuickJS) với pm.environment, pm.request, pm.response, pm.test, pm.expect, console.log. Biến do script đặt được wapi giữ riêng, không ghi vào env/*.json."
+  pre_failed: "Script trước khi gửi bị lỗi, request chưa được gửi: %{e}"
+  too_long: "Script chạy quá %{s} giây nên bị dừng."
+  no_output: "Script chạy xong, không ghi gì."
+  not_sent: "request chưa được gửi"
+  line: "dòng %{n}"
+  vars_set: "đặt biến: %{v}"
+snippet:
+  status: "Kiểm tra 200"
+  save_token: "Lưu token"
+  time: "Dưới 500 ms"
+  field: "Có trường id"
+  log: "Ghi log"
+  set_var: "Đặt biến"
+  header: "Thêm header"

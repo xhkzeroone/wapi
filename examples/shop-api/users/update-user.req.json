@@ -1,0 +1,9 @@
+{
+  "name": "Sửa user",
+  "method": "PUT",
+  "url": "{{host}}/users/42",
+  "body": {
+    "type": "json",
+    "text": "{\n  \"city\": \"Huế\"\n}"
+  }
+}
