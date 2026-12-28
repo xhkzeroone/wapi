@@ -15,6 +15,8 @@ pub struct Settings {
     pub timeout_secs: u64,
     pub follow_redirects: bool,
     pub status_bar: bool,
+    /// The curl pane on the right of the request is open.
+    pub curl_pane: bool,
     /// Share of the right pane given to the request (the response gets the rest).
     pub split: f32,
     pub recent: Vec<PathBuf>,
@@ -27,6 +29,7 @@ impl Default for Settings {
             timeout_secs: 30,
             follow_redirects: true,
             status_bar: true,
+            curl_pane: false,
             split: 0.42,
             recent: vec![],
         }

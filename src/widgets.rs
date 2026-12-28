@@ -291,6 +291,19 @@ pub enum Look {
     Accent,
 }
 
+fn button_w(text_w: Option<f32>, look: Look) -> f32 {
+    match text_w {
+        Some(t) => (t + 44.0).max(if look == Look::Accent { 92.0 } else { 0.0 }),
+        None => 32.0,
+    }
+}
+
+/// Width [`tool_button`] will take, to lay out a row before drawing it.
+pub fn tool_button_width(ui: &Ui, text: Option<&str>, look: Look) -> f32 {
+    let t = text.map(|t| ui.painter().layout_no_wrap(t.to_string(), FontId::proportional(13.5), Color32::WHITE).size().x);
+    button_w(t, look)
+}
+
 /// A framed 30 px button with a painted icon and, optionally, text.
 pub fn tool_button(ui: &mut Ui, paint: impl Fn(&egui::Painter, Rect, Color32), text: Option<&str>, enabled: bool, look: Look) -> Response {
     let v = ui.visuals().clone();
@@ -301,10 +314,7 @@ pub fn tool_button(ui: &mut Ui, paint: impl Fn(&egui::Painter, Rect, Color32), t
         (_, false) => v.weak_text_color(),
     };
     let g = text.map(|t| ui.painter().layout_no_wrap(t.to_string(), FontId::proportional(13.5), fg));
-    let w = match &g {
-        Some(g) => (g.size().x + 44.0).max(if look == Look::Accent { 92.0 } else { 0.0 }),
-        None => 32.0,
-    };
+    let w = button_w(g.as_ref().map(|g| g.size().x), look);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), if enabled { Sense::click() } else { Sense::hover() });
     let hot = enabled && resp.hovered();
     let down = enabled && resp.is_pointer_button_down_on();

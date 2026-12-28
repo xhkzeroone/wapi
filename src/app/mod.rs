@@ -466,13 +466,18 @@ impl App {
         }
     }
 
-    fn copy_curl(&mut self, ctx: &egui::Context) {
-        let Some(p) = self.project() else { return };
-        let Some(it) = p.current() else { return };
+    /// The selected request as a curl command, variables of the current environment replaced.
+    pub(super) fn current_curl(&self) -> Option<String> {
+        let p = self.project()?;
+        let it = p.current()?;
         let mut r = it.req.clone();
         r.split_query();
-        let prep = http::prepare(&r, &p.vars());
-        ctx.copy_text(curl::generate(&prep));
+        Some(curl::generate(&http::prepare(&r, &p.vars())))
+    }
+
+    fn copy_curl(&mut self, ctx: &egui::Context) {
+        let Some(cmd) = self.current_curl() else { return };
+        ctx.copy_text(cmd);
         self.toast(tr!("toast.curl_copied"));
     }
 
@@ -593,6 +598,10 @@ impl App {
                 self.focus_search = true;
             }
             ToggleHistory => self.show_history = !self.show_history,
+            ToggleCurlPane => {
+                self.settings.curl_pane = !self.settings.curl_pane;
+                self.settings.save();
+            }
             ToggleStatusBar => {
                 self.settings.status_bar = !self.settings.status_bar;
                 self.settings.save();
@@ -643,6 +652,7 @@ impl App {
             (c, Key::N, NewRequest),
             (c, Key::D, Duplicate),
             (c, Key::P, Search),
+            (Modifiers::ALT, Key::P, ToggleCurlPane),
             (c, Key::H, ToggleHistory),
             (c, Key::I, ImportCurl),
             (c, Key::W, CloseProject),
@@ -675,6 +685,7 @@ impl App {
             can_save: cur.is_some_and(|i| i.is_draft() || i.modified()),
             sending: cur.is_some_and(|i| i.job.is_some()),
             history: self.show_history,
+            curl_pane: self.settings.curl_pane,
             status_bar: self.settings.status_bar,
             redirects: self.settings.follow_redirects,
             envs: p.map(|p| p.envs.iter().map(|e| e.name.clone()).collect()).unwrap_or_default(),

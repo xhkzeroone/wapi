@@ -25,6 +25,7 @@ pub enum Action {
     ToggleRedirects,
     Search,
     ToggleHistory,
+    ToggleCurlPane,
     ToggleStatusBar,
     SetEnv(usize),
     EditEnv,
@@ -40,6 +41,7 @@ pub struct MenuState {
     pub can_save: bool,
     pub sending: bool,
     pub history: bool,
+    pub curl_pane: bool,
     pub status_bar: bool,
     pub redirects: bool,
     pub envs: Vec<String>,
@@ -162,6 +164,7 @@ pub fn build(st: &MenuState) -> Vec<(String, Vec<Entry>)> {
     let view = vec![
         item(tr!("act.search"), Search, &["Control", "p"], "edit-find").enabled(p),
         item(tr!("act.history"), ToggleHistory, &["Control", "h"], "view-history").checked(st.history),
+        item(tr!("act.curl_pane"), ToggleCurlPane, &["Alt", "p"], "view-split-left-right").checked(st.curl_pane),
         item(tr!("act.status_bar"), ToggleStatusBar, &[], "").checked(st.status_bar),
         Entry::Sep,
         Entry::Sub { label: tr!("menu.env"), children: envs },

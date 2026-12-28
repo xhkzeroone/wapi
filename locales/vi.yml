@@ -34,6 +34,7 @@ act:
   redirects: Theo chuyển hướng (3xx)
   search: Tìm request
   history: Lịch sử
+  curl_pane: Lệnh curl
   status_bar: Thanh trạng thái
   edit_env: Sửa môi trường…
   new_env: Môi trường mới…
@@ -73,6 +74,11 @@ req:
   url_hint: "Nhập URL, vd. {{host}}/users, hoặc dán lệnh curl"
   copy_curl: Copy curl
   copy_curl_tip: Sao chép thành lệnh curl (đã thay biến)
+  curl_pane: Lệnh curl
+  curl_copy: Chép
+  curl_close: Đóng panel
+  curl_vars: Đã thay biến.
+  curl_vars_env: "Đã thay biến của môi trường %{env}."
   send: Gửi
   cancel: Huỷ
   params: Params

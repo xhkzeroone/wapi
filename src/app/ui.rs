@@ -81,25 +81,21 @@ impl App {
         let global = self.menu.as_ref().is_some_and(|m| m.is_shown());
         let has_project = !self.projects.is_empty();
         let history_on = self.show_history;
+        let curl_open = self.settings.curl_pane;
         egui::Panel::top("toolbar")
-            .frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin { left: 6, right: 8, top: 3, bottom: 3 }))
+            .frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(w11ui::tokens::margin_bar()))
             .show_separator_line(true)
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if !global {
-                        egui::MenuBar::new().ui(ui, |ui| {
-                            for (label, entries) in menus {
-                                ui.menu_button(label.replace('_', ""), |ui| {
-                                    ctxmenu::begin(ui);
-                                    entries_ui(ui, entries, out);
-                                });
-                            }
-                        });
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        if !has_project {
-                            return;
+                // phải trước: egui::MenuBar chiếm hết bề rộng còn lại của hàng, nên vẽ nó sau cùng
+                // thì nút môi trường mới chạm đúng lề phải (cùng mép với Lưu, Gửi bên dưới)
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    if has_project {
+                        // nút mở/đóng pane bên phải: ở đầu phải toolbar, như nút Preview pane của fexplorer
+                        let tip = format!("{} (Alt+P)", tr!("act.curl_pane"));
+                        if icons::button(ui, Icon::PreviewPane, &tip, curl_open).clicked() {
+                            out.push(Action::ToggleCurlPane);
                         }
+                        ui.add_space(4.0);
                         self.env_picker(ui, out);
                         ui.add_space(4.0);
                         let r = widgets::icon_text_button(ui, widgets::paint_clock, &tr!("tool.history"), history_on)
@@ -107,7 +103,19 @@ impl App {
                         if r.clicked() {
                             out.push(Action::ToggleHistory);
                         }
-                    });
+                    }
+                    if !global {
+                        ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                            egui::MenuBar::new().ui(ui, |ui| {
+                                for (label, entries) in menus {
+                                    ui.menu_button(label.replace('_', ""), |ui| {
+                                        ctxmenu::begin(ui);
+                                        entries_ui(ui, entries, out);
+                                    });
+                                }
+                            });
+                        });
+                    }
                 });
             });
     }
@@ -226,7 +234,7 @@ impl App {
             None => (toast.unwrap_or_default(), String::new(), false),
         };
         egui::Panel::bottom("status")
-            .frame(egui::Frame::new().fill(w11ui::style::title_fill(ui.visuals())).inner_margin(egui::Margin::symmetric(12, 3)))
+            .frame(egui::Frame::new().fill(w11ui::style::title_fill(ui.visuals())).inner_margin(egui::Margin::symmetric(w11ui::tokens::INSET_STATUS, 3)))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 14.0;
@@ -564,13 +572,30 @@ impl App {
             });
             return;
         }
+        // lệnh curl: panel trượt ra từ bên phải, cạnh cả request lẫn kết quả (như pane xem trước của fexplorer).
+        // Cửa sổ hẹp thì tạm ẩn, vẫn nhớ trạng thái bật.
+        let fits = ui.available_width() >= 760.0;
+        let mut open = self.settings.curl_pane && fits;
+        let was_open = open;
+        egui::Panel::right("curl_pane")
+            .resizable(true)
+            .default_size(380.0)
+            .size_range(280.0..=640.0)
+            // lề trên như pane request bên cạnh, để hai hàng tiêu đề thẳng nhau
+            .frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin { top: 10, ..w11ui::tokens::margin_pane() }))
+            .show_collapsible(ui, &mut open, |ui| self.curl_pane(ui));
+        if open != was_open && fits {
+            // kéo mép panel quá nhỏ thì egui đóng nó: nhớ lại như khi bấm nút
+            self.settings.curl_pane = open;
+            self.settings.save();
+        }
         let total = ui.available_height();
         let default_h = (total * self.settings.split).clamp(160.0, (total - 160.0).max(160.0));
         let r = egui::Panel::top("request_part")
             .resizable(true)
             .default_size(default_h)
             .size_range(150.0..=(total - 120.0).max(160.0))
-            .frame(egui::Frame::new().inner_margin(egui::Margin { left: 14, right: 14, top: 10, bottom: 6 }))
+            .frame(egui::Frame::new().inner_margin(egui::Margin { left: w11ui::tokens::INSET_PANE, right: w11ui::tokens::INSET_PANE, top: 10, bottom: 6 }))
             .show(ui, |ui| self.request_editor(ui));
         let h = r.response.rect.height();
         if (h - self.req_height).abs() > 1.0 && !ui.input(|i| i.pointer.any_down()) {
@@ -588,8 +613,48 @@ impl App {
             if v.dark_mode { v.panel_fill.gamma_multiply(0.82) } else { v.faint_bg_color }
         };
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(fill).inner_margin(egui::Margin { left: 14, right: 14, top: 8, bottom: 6 }))
+            .frame(egui::Frame::new().fill(fill).inner_margin(egui::Margin { left: w11ui::tokens::INSET_PANE, right: w11ui::tokens::INSET_PANE, top: 8, bottom: 6 }))
             .show(ui, |ui| self.response_pane(ui));
+    }
+
+    /// Nội dung panel curl: tiêu đề + Chép + đóng, ghi chú về biến, lệnh đầy đủ (chọn được để chép một phần).
+    fn curl_pane(&mut self, ui: &mut Ui) {
+        let cmd = self.current_curl().unwrap_or_default();
+        let env = self.project().and_then(|p| p.env().map(|e| e.name.clone()));
+        let weak = ui.visuals().weak_text_color();
+        let mut copy = false;
+        let row = vec2(ui.available_width(), w11ui::tokens::CONTROL_H);
+        ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(Align::Center), |ui| {
+            ui.label(RichText::new(tr!("req.curl_pane")).strong().size(w11ui::tokens::TEXT_SUBTITLE));
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                let close = |p: &egui::Painter, r: Rect, c: Color32| icons::paint(p, r.shrink(3.0), Icon::Close, c);
+                if widgets::tool_button(ui, close, None, true, widgets::Look::Plain).on_hover_text(tr!("req.curl_close")).clicked() {
+                    self.pending.push(Action::ToggleCurlPane);
+                }
+                let copy_paint = |p: &egui::Painter, r: Rect, c: Color32| icons::paint(p, r, Icon::Copy, c);
+                copy = widgets::tool_button(ui, copy_paint, Some(&tr!("req.curl_copy")), !cmd.is_empty(), widgets::Look::Plain)
+                    .on_hover_text("Ctrl+Shift+C")
+                    .clicked();
+            });
+        });
+        ui.label(RichText::new(match &env {
+            Some(e) => tr!("req.curl_vars_env", env = e),
+            None => tr!("req.curl_vars"),
+        }).size(w11ui::tokens::TEXT_SMALL).color(weak));
+        ui.add_space(w11ui::tokens::SPACE_8 - ui.spacing().item_spacing.y);
+        let v = ui.visuals().clone();
+        egui::Frame::new()
+            .fill(v.extreme_bg_color)
+            .stroke(Stroke::new(1.0, w11ui::tokens::colors(&v).stroke_divider))
+            .corner_radius(w11ui::tokens::radius_md())
+            .inner_margin(egui::Margin::same(w11ui::tokens::SPACE_8 as i8))
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                read_only_text(ui, "curl_text", &cmd, mono(12.5));
+            });
+        if copy {
+            self.pending.push(Action::CopyCurl);
+        }
     }
 
     fn request_editor(&mut self, ui: &mut Ui) {
@@ -608,7 +673,9 @@ impl App {
         let sending = it.job.is_some();
         let group = it.group().to_string();
         // name, unsaved dot, Save
-        ui.horizontal(|ui| {
+        // hàng cao đúng bằng nút Lưu ngay từ đầu, để chữ đặt trước nút cũng nằm giữa hàng
+        let row = vec2(ui.available_width(), w11ui::tokens::CONTROL_H);
+        ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(Align::Center), |ui| {
             let weak = ui.visuals().weak_text_color();
             if draft {
                 ui.label(RichText::new(tr!("side.drafts")).color(weak));
@@ -627,6 +694,7 @@ impl App {
                 .hint_text(hint)
                 .font(FontId::proportional(15.0))
                 .frame(egui::Frame::NONE)
+                .align(egui::Align2::LEFT_CENTER)
                 .desired_width(w)
                 .show(ui);
             let s = it.req.name.clone();
@@ -649,7 +717,11 @@ impl App {
         // method | URL      [Copy curl] [Send]
         let url_id = egui::Id::unique(("url", &key));
         ui.horizontal(|ui| {
-            let right_w = 160.0;
+            // ô URL lấy đúng phần còn lại để nút Gửi chạm lề phải của pane, cùng mép với nút Lưu
+            let send_label = if sending { tr!("req.cancel") } else { tr!("req.send") };
+            let send_look = if sending { widgets::Look::Plain } else { widgets::Look::Accent };
+            let gap = ui.spacing().item_spacing.x;
+            let right_w = widgets::tool_button_width(ui, Some(&send_label), send_look) + gap;
             let w = (ui.available_width() - right_w).max(200.0);
             let v = ui.visuals().clone();
             let focused = ctx.memory(|m| m.has_focus(url_id));
@@ -670,7 +742,7 @@ impl App {
                 .corner_radius(6.0)
                 .inner_margin(egui::Margin { left: 4, right: 8, top: 3, bottom: 3 })
                 .show(ui, |ui| {
-                    ui.set_width(w - 14.0);
+                    ui.set_width(w - 14.0); // − lề trong 4 + 8, viền 1 + 1
                     ui.horizontal(|ui| {
                         widgets::method_picker(ui, &mut it.req.method);
                         let (sr, _) = ui.allocate_exact_size(vec2(1.0, 22.0), Sense::hover());
@@ -687,13 +759,6 @@ impl App {
                         }
                     });
                 });
-            let curl_paint = |p: &egui::Painter, r: Rect, c: Color32| icons::paint(p, r, Icon::Terminal, c);
-            if widgets::tool_button(ui, curl_paint, None, true, widgets::Look::Plain)
-                .on_hover_text(format!("{}\n{} (Ctrl+Shift+C)", tr!("req.copy_curl"), tr!("req.copy_curl_tip")))
-                .clicked()
-            {
-                out.push(Action::CopyCurl);
-            }
             if sending {
                 let stop = |p: &egui::Painter, r: Rect, c: Color32| icons::paint(p, r, Icon::Close, c);
                 if widgets::tool_button(ui, stop, Some(&tr!("req.cancel")), true, widgets::Look::Plain).on_hover_text("Esc").clicked() {

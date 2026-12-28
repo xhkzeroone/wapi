@@ -34,6 +34,7 @@ act:
   redirects: Follow redirects (3xx)
   search: Find request
   history: History
+  curl_pane: curl command
   status_bar: Status bar
   edit_env: Edit environment…
   new_env: New environment…
@@ -73,6 +74,11 @@ req:
   url_hint: "Type a URL, e.g. {{host}}/users, or paste a curl command"
   copy_curl: Copy curl
   copy_curl_tip: Copy as a curl command (variables replaced)
+  curl_pane: curl command
+  curl_copy: Copy
+  curl_close: Close the pane
+  curl_vars: Variables replaced.
+  curl_vars_env: "Variables of the %{env} environment replaced."
   send: Send
   cancel: Cancel
   params: Params
