@@ -146,7 +146,7 @@ pub fn kv_table(ui: &mut Ui, id: &str, rows: &mut Vec<Kv>, known: &Vars, key_hin
                 let hovered_row = ui.rect_contains_pointer(row_rect.with_max_y(row_rect.min.y + row_h));
                 if hovered_row || resp.hovered() {
                     if resp.hovered() {
-                        ui.painter().rect_filled(br, 4.0, v.widgets.hovered.weak_bg_fill);
+                        ui.painter().rect_filled(br, w11ui::tokens::RADIUS_SM, w11ui::tokens::colors(&v).subtle_hover);
                     }
                     w11ui::icons::paint(ui.painter(), Rect::from_center_size(br.center(), vec2(10.0, 10.0)), w11ui::icons::Icon::Close, v.text_color());
                 }
@@ -176,8 +176,8 @@ pub fn method_picker(ui: &mut Ui, method: &mut String) -> bool {
     let mut changed = false;
     let g = ui.painter().layout_no_wrap(method.clone(), mono(13.0), col);
     let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x.max(40.0) + 30.0, 26.0), Sense::click());
-    if resp.hovered() {
-        ui.painter().rect_filled(rect, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
+    if let Some(f) = w11ui::icons::subtle_fill(ui, &resp, false) {
+        ui.painter().rect_filled(rect, w11ui::tokens::RADIUS_SM, f);
     }
     ui.painter().galley(pos2(rect.min.x + 8.0, rect.center().y - g.size().y / 2.0), g, col);
     w11ui::icons::paint(
@@ -306,30 +306,35 @@ pub fn tool_button_width(ui: &Ui, text: Option<&str>, look: Look) -> f32 {
 
 /// A framed 30 px button with a painted icon and, optionally, text.
 pub fn tool_button(ui: &mut Ui, paint: impl Fn(&egui::Painter, Rect, Color32), text: Option<&str>, enabled: bool, look: Look) -> Response {
-    let v = ui.visuals().clone();
-    let accent = w11ui::style::accent(&v);
+    use w11ui::tokens as tk;
+    let c = tk::colors(ui.visuals());
+    // Standard / accent button of the design language: fill_control + stroke_divider, or the
+    // accent with on_accent text; radius 6
     let fg = match (look, enabled) {
-        (Look::Accent, _) => Color32::WHITE,
-        (_, true) => v.text_color(),
-        (_, false) => v.weak_text_color(),
+        (_, false) => c.text_disabled,
+        (Look::Accent, true) => c.on_accent,
+        (Look::Plain, true) => c.text_primary,
     };
     let g = text.map(|t| ui.painter().layout_no_wrap(t.to_string(), FontId::proportional(13.5), fg));
     let w = button_w(g.as_ref().map(|g| g.size().x), look);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), if enabled { Sense::click() } else { Sense::hover() });
     let hot = enabled && resp.hovered();
     let down = enabled && resp.is_pointer_button_down_on();
-    let fill = match look {
-        Look::Accent => {
-            if down { accent.gamma_multiply(0.8) } else if hot { accent.linear_multiply(1.12) } else { accent }
+    let fill = match (look, enabled) {
+        (_, false) => c.fill_disabled,
+        (Look::Accent, _) => {
+            if down { c.accent_pressed } else if hot { c.accent_hover } else { c.accent }
         }
-        Look::Plain => {
-            if down { v.widgets.active.weak_bg_fill } else if hot { v.widgets.hovered.weak_bg_fill } else { v.widgets.inactive.weak_bg_fill }
+        (Look::Plain, _) => {
+            if down { c.fill_control_pressed } else if hot { c.fill_control_hover } else { c.fill_control }
         }
     };
-    let fill = if enabled { fill } else { fill.gamma_multiply(0.5) };
-    ui.painter().rect_filled(rect, 5.0, fill);
-    if look == Look::Plain {
-        ui.painter().rect_stroke(rect, 5.0, Stroke::new(1.0, v.widgets.inactive.bg_stroke.color), egui::StrokeKind::Inside);
+    ui.painter().rect_filled(rect, tk::RADIUS_MD, fill);
+    if look == Look::Plain || !enabled {
+        ui.painter().rect_stroke(rect, tk::RADIUS_MD, Stroke::new(1.0, c.stroke_divider), egui::StrokeKind::Inside);
+    }
+    if resp.has_focus() {
+        tk::paint_focus(ui, rect, tk::RADIUS_MD);
     }
     let content = 16.0 + g.as_ref().map_or(0.0, |g| g.size().x + 8.0);
     let x0 = rect.center().x - content / 2.0;
@@ -342,16 +347,9 @@ pub fn tool_button(ui: &mut Ui, paint: impl Fn(&egui::Painter, Rect, Color32), t
     resp
 }
 
-/// Accent ("primary") button.
+/// Accent ("primary") button: the shared one (text in `on_accent`).
 pub fn accent_button(ui: &mut Ui, text: &str, min_w: f32) -> Response {
-    let accent = w11ui::style::accent(ui.visuals());
-    ui.add(
-        egui::Button::new(RichText::new(text).color(Color32::WHITE).strong())
-            .fill(accent)
-            .stroke(Stroke::NONE)
-            .corner_radius(5.0)
-            .min_size(vec2(min_w, 30.0)),
-    )
+    ui.add(w11ui::button::accent(text).min_width(min_w))
 }
 
 /// Colours for JavaScript: keywords, strings, numbers, comments, `pm`.

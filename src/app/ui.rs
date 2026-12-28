@@ -35,34 +35,36 @@ enum RowAct {
 
 impl App {
     pub(super) fn title_bar(&mut self, ui: &mut Ui) {
-        let titles: Vec<(String, String, bool)> = if self.projects.is_empty() {
-            vec![(tr!("tab.start"), String::new(), false)]
-        } else {
-            self.projects.iter().map(|p| (p.name.clone(), tilde(&p.root), p.modified())).collect()
-        };
-        let empty = self.projects.is_empty();
+        // the projects, then the Start tab if one is open (always, with no project)
+        let mut titles: Vec<(String, String, bool)> = self.projects.iter().map(|p| (p.name.clone(), tilde(&p.root), p.modified())).collect();
+        let n_proj = titles.len();
+        if self.tab_count() > n_proj {
+            titles.push((tr!("tab.start"), String::new(), false));
+        }
         let strip = w11ui::chrome::title_bar(ui, "titlebar", |ui| {
             let tabs: Vec<w11ui::tabs::Tab<'_>> = titles
                 .iter()
-                .map(|(t, tip, m)| w11ui::tabs::Tab {
+                .enumerate()
+                .map(|(i, (t, tip, m))| w11ui::tabs::Tab {
                     title: t,
                     tooltip: (!tip.is_empty()).then_some(tip.as_str()),
-                    icon: if empty { TabIcon::None } else { TabIcon::Folder },
+                    icon: if i >= n_proj { TabIcon::None } else { TabIcon::Folder },
                     modified: *m,
                 })
                 .collect();
             w11ui::tabs::tab_strip_ex(ui, &tabs, self.active, 80.0, None)
         });
-        let ctx = ui.ctx().clone();
         for ev in strip.events {
             match ev {
                 TabEvent::Select(i) => self.activate(i),
                 TabEvent::Close(i) => {
-                    if !empty {
+                    if i >= n_proj {
+                        self.close_start_tab();
+                    } else {
                         self.close_project(i, false);
                     }
                 }
-                TabEvent::New => self.open_dialog(&ctx),
+                TabEvent::New => self.new_start_tab(),
                 TabEvent::Move(from, to) => {
                     if from < self.projects.len() && to < self.projects.len() {
                         let p = self.projects.remove(from);
@@ -79,7 +81,7 @@ impl App {
     /// Menu bar (unless Plasma's Global Menu shows it); on the right history and environment.
     pub(super) fn tool_bar(&mut self, ui: &mut Ui, menus: &[(String, Vec<Entry>)], out: &mut Vec<Action>) {
         let global = self.menu.as_ref().is_some_and(|m| m.is_shown());
-        let has_project = !self.projects.is_empty();
+        let has_project = self.project().is_some();
         let history_on = self.show_history;
         let curl_open = self.settings.curl_pane;
         egui::Panel::top("toolbar")
@@ -133,22 +135,15 @@ impl App {
             .get(&p.env)
             .map(|m| m.iter().map(|(k, v)| format!("{k} = {}", short(v, 60))).collect::<Vec<_>>().join("\n"))
             .unwrap_or_default();
-        let dot = |prod: bool| {
-            if prod {
-                Color32::from_rgb(0xe8, 0x48, 0x48)
-            } else if dark {
-                Color32::from_rgb(0x6c, 0xcb, 0x5f)
-            } else {
-                Color32::from_rgb(0x0f, 0x7b, 0x0f)
-            }
-        };
+        let tc = w11ui::tokens::colors(ui.visuals());
+        let dot = |prod: bool| if prod { tc.danger } else { tc.success };
         let label = env.as_ref().map(|e| e.name.clone()).unwrap_or_else(|| tr!("env.none"));
         let g = ui.painter().layout_no_wrap(label.clone(), FontId::proportional(13.5), ui.visuals().text_color());
         let size = vec2(g.size().x + 52.0, 30.0);
         let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
         let v = ui.visuals();
         let fill = if prod {
-            Color32::from_rgb(0xe8, 0x48, 0x48).gamma_multiply(if dark { 0.22 } else { 0.14 })
+            w11ui::tokens::tint(tc.danger, dark)
         } else if resp.hovered() {
             v.widgets.hovered.weak_bg_fill
         } else {
@@ -233,22 +228,20 @@ impl App {
             }
             None => (toast.unwrap_or_default(), String::new(), false),
         };
-        egui::Panel::bottom("status")
-            .frame(egui::Frame::new().fill(w11ui::style::title_fill(ui.visuals())).inner_margin(egui::Margin::symmetric(w11ui::tokens::INSET_STATUS, 3)))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 14.0;
-                    let small = |s: String| RichText::new(s).size(12.0);
-                    ui.add(egui::Label::new(small(left)).truncate());
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        let mut t = small(right).font(mono(12.0));
-                        if warn {
-                            t = t.color(ui.visuals().warn_fg_color);
-                        }
-                        ui.add(egui::Label::new(t).truncate()).on_hover_text(tr!("status.url_tip"));
-                    });
+        // the status bar of every w11ui app (34 high, small text)
+        w11ui::chrome::status_bar(ui, "status", |ui| {
+            let c = w11ui::tokens::colors(ui.visuals());
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                let mut t = RichText::new(right).font(mono(w11ui::tokens::TEXT_SMALL));
+                if warn {
+                    t = t.color(c.warning);
+                }
+                ui.add(egui::Label::new(t).truncate()).on_hover_text(tr!("status.url_tip"));
+                ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(egui::Label::new(left).truncate());
                 });
             });
+        });
     }
 
     // -----------------------------------------------------------------------------------------
@@ -263,25 +256,25 @@ impl App {
         let mut open = None;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.vertical_centered(|ui| {
-                ui.add_space(48.0);
+                ui.add_space(w11ui::tokens::SPACE_48);
                 ui.add(egui::Image::new(egui::include_image!("../../assets/wapi.svg")).fit_to_exact_size(vec2(72.0, 72.0)));
-                ui.add_space(10.0);
-                ui.label(RichText::new(tr!("app.name")).size(26.0).strong());
-                ui.label(RichText::new(tr!("welcome.tagline")).color(ui.visuals().weak_text_color()));
-                ui.add_space(22.0);
+                ui.add_space(w11ui::tokens::SPACE_12);
+                ui.label(RichText::new(tr!("app.name")).size(w11ui::tokens::TEXT_DISPLAY).strong());
+                ui.label(RichText::new(tr!("welcome.tagline")).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
+                ui.add_space(w11ui::tokens::SPACE_24);
                 if widgets::accent_button(ui, &tr!("welcome.open"), 220.0).clicked() {
                     self.pending.push(Action::OpenFolder);
                 }
-                ui.add_space(8.0);
-                ui.label(RichText::new(tr!("welcome.hint")).size(12.5).color(ui.visuals().weak_text_color()));
-                ui.add_space(26.0);
+                ui.add_space(w11ui::tokens::SPACE_8);
+                ui.label(RichText::new(tr!("welcome.hint")).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
+                ui.add_space(w11ui::tokens::SPACE_24);
                 let w = ui.available_width().min(560.0);
                 ui.allocate_ui(vec2(w, 0.0), |ui| {
                     ui.set_width(w);
                     ui.label(RichText::new(tr!("welcome.recent")).strong());
                     ui.add_space(4.0);
                     if recent.is_empty() {
-                        ui.label(RichText::new(tr!("welcome.no_recent")).color(ui.visuals().weak_text_color()));
+                        ui.label(RichText::new(tr!("welcome.no_recent")).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
                     }
                     for p in &recent {
                         let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -289,7 +282,7 @@ impl App {
                         let (rect, resp) = ui.allocate_exact_size(vec2(w, 42.0), Sense::click());
                         let v = ui.visuals();
                         if resp.hovered() {
-                            ui.painter().rect_filled(rect, 6.0, v.widgets.hovered.weak_bg_fill);
+                            ui.painter().rect_filled(rect, w11ui::tokens::RADIUS_MD, w11ui::tokens::colors(v).subtle_hover);
                         }
                         let ir = Rect::from_center_size(pos2(rect.min.x + 22.0, rect.center().y), vec2(22.0, 22.0));
                         icons::folder(ui, ir);
@@ -319,7 +312,7 @@ impl App {
             .resizable(true)
             .default_size(250.0)
             .size_range(180.0..=480.0)
-            .frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin { left: 8, right: 6, top: 8, bottom: 6 }))
+            .frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(w11ui::tokens::margin_sidebar()))
             .show(ui, |ui| {
                 let pid = self.projects[self.active].id.clone();
                 // search box and "+"
@@ -327,17 +320,20 @@ impl App {
                     let p = &mut self.projects[self.active];
                     let w = ui.available_width() - 36.0;
                     let sid = egui::Id::unique(("search", &pid));
-                    let r = egui::Frame::new()
-                        .fill(ui.visuals().extreme_bg_color)
-                        .corner_radius(6.0)
-                        .inner_margin(egui::Margin { left: 8, right: 6, top: 4, bottom: 4 })
+                    // search field: 30 high, field frame, search icon 14, text centred
+                    let focused = ui.memory(|m| m.has_focus(sid));
+                    let r = w11ui::tokens::field_frame(ui, false, focused)
                         .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                let (ir, _) = ui.allocate_exact_size(vec2(14.0, 18.0), Sense::hover());
-                                icons::paint(ui.painter(), Rect::from_center_size(ir.center(), vec2(13.0, 13.0)), Icon::Search, ui.visuals().weak_text_color());
+                            ui.set_height(w11ui::tokens::CONTROL_H - 2.0);
+                            ui.horizontal_centered(|ui| {
+                                let (ir, _) = ui.allocate_exact_size(vec2(w11ui::tokens::ICON_SM, w11ui::tokens::ICON_SM), Sense::hover());
+                                icons::paint(ui.painter(), ir, Icon::Search, w11ui::tokens::colors(ui.visuals()).text_secondary);
                                 let out = TextEdit::singleline(&mut p.search)
                                     .id(sid)
                                     .frame(egui::Frame::NONE)
+                                    .margin(egui::Margin::ZERO)
+                                    .vertical_align(Align::Center)
+                                    .min_size(vec2(0.0, w11ui::tokens::CONTROL_H - 2.0))
                                     .hint_text(tr!("side.search"))
                                     .desired_width(w - 40.0)
                                     .show(ui);
@@ -382,7 +378,7 @@ impl App {
                         }
                     }
                 });
-                ui.add_space(6.0);
+                ui.add_space(w11ui::tokens::SPACE_8);
                 if show_history {
                     self.history_list(ui, &mut act);
                 } else {
@@ -419,7 +415,7 @@ impl App {
             if nothing {
                 ui.add_space(12.0);
                 let t = if q.is_empty() { tr!("side.empty") } else { tr!("side.no_match") };
-                ui.label(RichText::new(t).size(12.5).color(ui.visuals().weak_text_color()));
+                ui.label(RichText::new(t).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
             }
             if !drafts.is_empty() {
                 group_header(ui, &tr!("side.drafts"), None, false, act);
@@ -436,7 +432,7 @@ impl App {
                         request_row(ui, p, i, act);
                     }
                     if rows.is_empty() {
-                        ui.label(RichText::new(format!("      {}", tr!("side.group_empty"))).size(12.0).color(ui.visuals().weak_text_color()));
+                        ui.label(RichText::new(format!("      {}", tr!("side.group_empty"))).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
                     }
                 }
                 ui.add_space(4.0);
@@ -460,7 +456,7 @@ impl App {
             })
             .collect();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(tr!("side.history")).strong().size(13.0));
+            ui.label(RichText::new(tr!("side.history")).strong().size(w11ui::tokens::TEXT_BODY));
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 if !rows.is_empty() && ui.small_button(tr!("side.clear_history")).clicked() {
                     *act = Some(RowAct::ClearHistory);
@@ -472,7 +468,7 @@ impl App {
             ui.spacing_mut().item_spacing.y = 1.0;
             if rows.is_empty() {
                 ui.add_space(8.0);
-                ui.label(RichText::new(tr!("side.no_history")).size(12.5).color(ui.visuals().weak_text_color()));
+                ui.label(RichText::new(tr!("side.no_history")).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
             }
             let dark = ui.visuals().dark_mode;
             for i in rows {
@@ -481,7 +477,7 @@ impl App {
                 let (rect, resp) = ui.allocate_exact_size(vec2(w, 40.0), Sense::click());
                 let v = ui.visuals();
                 if resp.hovered() {
-                    ui.painter().rect_filled(rect, 5.0, v.widgets.hovered.weak_bg_fill);
+                    ui.painter().rect_filled(w11ui::tokens::row_fill_rect(rect), w11ui::tokens::RADIUS_MD, w11ui::tokens::colors(v).subtle_hover);
                 }
                 widgets::method_label(ui, Rect::from_min_size(rect.min + vec2(8.0, 2.0), vec2(48.0, 18.0)), &h.request.method);
                 let (st, col) = match (h.status, &h.error) {
@@ -568,7 +564,7 @@ impl App {
         let has = self.projects[self.active].current().is_some();
         if !has {
             ui.centered_and_justified(|ui| {
-                ui.label(RichText::new(tr!("req.none")).color(ui.visuals().weak_text_color()));
+                ui.label(RichText::new(tr!("req.none")).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
             });
             return;
         }
@@ -621,7 +617,7 @@ impl App {
     fn curl_pane(&mut self, ui: &mut Ui) {
         let cmd = self.current_curl().unwrap_or_default();
         let env = self.project().and_then(|p| p.env().map(|e| e.name.clone()));
-        let weak = ui.visuals().weak_text_color();
+        let weak = w11ui::tokens::colors(ui.visuals()).text_secondary;
         let mut copy = false;
         let row = vec2(ui.available_width(), w11ui::tokens::CONTROL_H);
         ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(Align::Center), |ui| {
@@ -676,7 +672,7 @@ impl App {
         // hàng cao đúng bằng nút Lưu ngay từ đầu, để chữ đặt trước nút cũng nằm giữa hàng
         let row = vec2(ui.available_width(), w11ui::tokens::CONTROL_H);
         ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(Align::Center), |ui| {
-            let weak = ui.visuals().weak_text_color();
+            let weak = w11ui::tokens::colors(ui.visuals()).text_secondary;
             if draft {
                 ui.label(RichText::new(tr!("side.drafts")).color(weak));
                 ui.label(RichText::new("›").color(weak));
@@ -709,7 +705,7 @@ impl App {
                     out.push(Action::Save);
                 }
                 if modified {
-                    ui.label(RichText::new(tr!("req.unsaved")).size(12.0).color(weak));
+                    ui.label(RichText::new(tr!("req.unsaved")).size(w11ui::tokens::TEXT_SMALL).color(weak));
                 }
             });
         });
@@ -792,7 +788,7 @@ impl App {
             ReqTab::Headers => {
                 widgets::kv_table(ui, &format!("h{key}"), &mut it.req.headers, &vars, &tr!("kv.header"), &tr!("kv.value_hint"));
                 ui.add_space(6.0);
-                ui.label(RichText::new(tr!("req.auto_headers")).size(12.0).color(ui.visuals().weak_text_color()));
+                ui.label(RichText::new(tr!("req.auto_headers")).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
             }
             ReqTab::Auth => auth_ui(ui, &key, &mut it.req.auth, &vars),
             ReqTab::Body => body_ui(ui, &key, &mut it.req.body, &vars),
@@ -809,16 +805,16 @@ impl App {
         let p = &mut self.projects[self.active];
         let Some(it) = p.current_mut() else { return };
         let dark = ui.visuals().dark_mode;
-        let weak = ui.visuals().weak_text_color();
+        let weak = w11ui::tokens::colors(ui.visuals()).text_secondary;
         if let Some(job) = &it.job {
             ui.add_space(30.0);
             ui.vertical_centered(|ui| {
-                ui.add(egui::Spinner::new().size(26.0));
+                ui.add(egui::Spinner::new().size(w11ui::tokens::ICON_LG));
                 ui.add_space(8.0);
                 ui.label(tr!("resp.sending", t = format!("{:.1}", job.started.elapsed().as_secs_f32())));
                 ui.label(RichText::new(&job.prepared.url).font(mono(12.0)).color(weak));
                 ui.add_space(8.0);
-                if ui.button(tr!("req.cancel")).clicked() {
+                if ui.add(w11ui::button::standard(tr!("req.cancel"))).clicked() {
                     self.pending.push(Action::Cancel);
                 }
             });
@@ -977,7 +973,7 @@ fn tab_strip<T: Copy + PartialEq>(ui: &mut Ui, tabs: &[(T, String, Badge)], cur:
             let v = ui.visuals().clone();
             let accent = w11ui::style::accent(&v);
             let color = if on { v.strong_text_color() } else { v.weak_text_color() };
-            let g = ui.painter().layout_no_wrap(label.clone(), FontId::proportional(14.0), color);
+            let g = ui.painter().layout_no_wrap(label.clone(), FontId::proportional(w11ui::tokens::TEXT_BODY), color);
             let dark = v.dark_mode;
             let (btext, bfill, bcol) = match *badge {
                 Badge::None => (String::new(), Color32::TRANSPARENT, color),
@@ -997,7 +993,7 @@ fn tab_strip<T: Copy + PartialEq>(ui: &mut Ui, tabs: &[(T, String, Badge)], cur:
             };
             let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 18.0 + extra, 30.0), Sense::click());
             if resp.hovered() && !on {
-                ui.painter().rect_filled(r.shrink2(vec2(0.0, 2.0)), 5.0, v.widgets.hovered.weak_bg_fill);
+                ui.painter().rect_filled(r.shrink2(vec2(0.0, 2.0)), w11ui::tokens::RADIUS_MD, w11ui::tokens::colors(&v).subtle_hover);
             }
             let tx = r.min.x + 9.0;
             let ty = r.center().y - g.size().y / 2.0 - 1.0;
@@ -1030,7 +1026,7 @@ fn group_header(ui: &mut Ui, label: &str, group: Option<&String>, folded: bool, 
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), if group.is_some() { Sense::click() } else { Sense::hover() });
     let v = ui.visuals();
     if resp.hovered() && group.is_some() {
-        ui.painter().rect_filled(rect, 5.0, v.widgets.hovered.weak_bg_fill);
+        ui.painter().rect_filled(w11ui::tokens::row_fill_rect(rect), w11ui::tokens::RADIUS_MD, w11ui::tokens::colors(v).subtle_hover);
     }
     let mut x = rect.min.x + 6.0;
     if group.is_some() {
@@ -1057,15 +1053,17 @@ fn request_row(ui: &mut Ui, p: &crate::project::Project, i: usize, act: &mut Opt
     let it = &p.items[i];
     let selected = p.selected.as_ref() == Some(&it.sel);
     let w = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, w11ui::tokens::ROW_H), Sense::click());
     let v = ui.visuals();
-    let accent = w11ui::style::accent(v);
-    if selected {
-        ui.painter().rect_filled(rect, 5.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(1.4));
-        ui.painter().rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 7.0), vec2(3.0, rect.height() - 14.0)), 1.5, accent);
-    } else if resp.hovered() {
-        ui.painter().rect_filled(rect, 5.0, v.widgets.hovered.weak_bg_fill);
+    // navigation list: selected = subtle_selected + the 3 × 16 pill, hover subtle_hover; the fill
+    // keeps 4 from the pane's edges
+    if let Some(f) = w11ui::icons::subtle_fill(ui, &resp, selected) {
+        ui.painter().rect_filled(w11ui::tokens::row_fill_rect(rect), w11ui::tokens::RADIUS_MD, f);
     }
+    if selected {
+        w11ui::tokens::paint_selection_pill(ui, w11ui::tokens::row_fill_rect(rect));
+    }
+    let accent = w11ui::tokens::colors(v).accent;
     let indent = if it.group().is_empty() && !it.is_draft() { 0.0 } else { 6.0 };
     let label_x = rect.min.x + 14.0 + indent;
     if it.broken.is_some() {
@@ -1129,7 +1127,7 @@ fn request_row(ui: &mut Ui, p: &crate::project::Project, i: usize, act: &mut Opt
         if ctxmenu::item(ui, Some(Icon::NewTab), &tr!("act.duplicate"), "Ctrl+D", true).clicked() {
             pick(RowAct::Duplicate(sel.clone()), ui);
         }
-        if file && ctxmenu::item(ui, Some(Icon::Open), &tr!("act.show_file"), "", true).clicked() {
+        if file && ctxmenu::item(ui, Some(Icon::Folder), &tr!("act.show_file"), "", true).clicked() {
             pick(RowAct::Show(sel.clone()), ui);
         }
         ctxmenu::separator(ui);
@@ -1171,7 +1169,7 @@ fn auth_ui(ui: &mut Ui, key: &str, auth: &mut Auth, vars: &crate::vars::Vars) {
             .width(180.0)
             .show_ui(ui, |ui| {
                 for (k, l) in &kinds {
-                    if ui.selectable_label(*k == cur, l).clicked() && *k != cur {
+                    if w11ui::check::option(ui, *k == cur, l).clicked() && *k != cur {
                         *auth = match k {
                             1 => Auth::Bearer { token: "{{token}}".into() },
                             2 => Auth::Basic { username: String::new(), password: String::new() },
@@ -1182,7 +1180,7 @@ fn auth_ui(ui: &mut Ui, key: &str, auth: &mut Auth, vars: &crate::vars::Vars) {
             });
     });
     ui.add_space(10.0);
-    let weak = ui.visuals().weak_text_color();
+    let weak = w11ui::tokens::colors(ui.visuals()).text_secondary;
     match auth {
         Auth::None => {
             ui.label(RichText::new(tr!("auth.none_hint")).color(weak));
@@ -1191,7 +1189,7 @@ fn auth_ui(ui: &mut Ui, key: &str, auth: &mut Auth, vars: &crate::vars::Vars) {
             ui.label(tr!("auth.token"));
             widgets::var_field(ui, egui::Id::unique(("token", key)), token, "{{token}}", vars, ui.available_width(), true);
             ui.add_space(6.0);
-            ui.label(RichText::new(tr!("auth.bearer_hint")).size(12.0).color(weak));
+            ui.label(RichText::new(tr!("auth.bearer_hint")).size(w11ui::tokens::TEXT_SMALL).color(weak));
         }
         Auth::Basic { username, password } => {
             egui::Grid::new(("basic", key)).num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
@@ -1230,7 +1228,7 @@ fn body_ui(ui: &mut Ui, key: &str, body: &mut model::Body, vars: &crate::vars::V
                 };
                 let check = serde_json::from_str::<serde_json::Value>(&probe);
                 let ok_fmt = serde_json::from_str::<serde_json::Value>(&body.text).ok();
-                if ui.add_enabled(ok_fmt.is_some(), egui::Button::new(tr!("body.format"))).on_hover_text(tr!("body.format_tip")).clicked() {
+                if ui.add_enabled(ok_fmt.is_some(), w11ui::button::standard(tr!("body.format"))).on_hover_text(tr!("body.format_tip")).clicked() {
                     if let Some(v) = ok_fmt {
                         body.text = serde_json::to_string_pretty(&v).unwrap_or_default();
                     }
@@ -1238,10 +1236,10 @@ fn body_ui(ui: &mut Ui, key: &str, body: &mut model::Body, vars: &crate::vars::V
                 match check {
                     _ if body.text.trim().is_empty() => {}
                     Ok(_) => {
-                        ui.label(RichText::new(tr!("body.valid")).size(12.0).color(status_color(200, ui.visuals().dark_mode)));
+                        ui.label(RichText::new(tr!("body.valid")).size(w11ui::tokens::TEXT_SMALL).color(status_color(200, ui.visuals().dark_mode)));
                     }
                     Err(e) => {
-                        ui.label(RichText::new(tr!("body.invalid", l = e.line(), c = e.column())).size(12.0).color(ui.visuals().error_fg_color))
+                        ui.label(RichText::new(tr!("body.invalid", l = e.line(), c = e.column())).size(w11ui::tokens::TEXT_SMALL).color(ui.visuals().error_fg_color))
                             .on_hover_text(e.to_string());
                     }
                 }
@@ -1251,7 +1249,7 @@ fn body_ui(ui: &mut Ui, key: &str, body: &mut model::Body, vars: &crate::vars::V
     ui.add_space(6.0);
     match body.kind {
         BodyKind::None => {
-            ui.label(RichText::new(tr!("body.none_hint")).color(ui.visuals().weak_text_color()));
+            ui.label(RichText::new(tr!("body.none_hint")).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
         }
         BodyKind::Form => {
             widgets::kv_table(ui, &format!("f{key}"), &mut body.form, vars, &tr!("kv.field"), &tr!("kv.value_hint"));
@@ -1295,7 +1293,7 @@ fn read_only_text(ui: &mut Ui, id: &str, text: &str, font: FontId) {
 
 fn entry_icon(a: Action) -> Option<Icon> {
     Some(match a {
-        Action::OpenFolder => Icon::Open,
+        Action::OpenFolder => Icon::Folder,
         Action::NewRequest => Icon::Plus,
         Action::CopyCurl => Icon::Copy,
         Action::ImportCurl => Icon::Paste,
@@ -1305,7 +1303,7 @@ fn entry_icon(a: Action) -> Option<Icon> {
         Action::Rename => Icon::Rename,
         Action::Search => Icon::Search,
         Action::About => Icon::Info,
-        Action::ShowFolder => Icon::Open,
+        Action::ShowFolder => Icon::Folder,
         _ => return None,
     })
 }
@@ -1378,18 +1376,18 @@ fn reports_ui(ui: &mut Ui, reports: &[crate::script::Report]) {
     let green = status_color(200, dark);
     let red = status_color(500, dark);
     let warn = ui.visuals().warn_fg_color;
-    let weak = ui.visuals().weak_text_color();
+    let weak = w11ui::tokens::colors(ui.visuals()).text_secondary;
     egui::ScrollArea::vertical().id_salt("reports").auto_shrink(false).show(ui, |ui| {
         for r in reports {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(phase_name(r.phase)).strong());
-                ui.label(RichText::new(fmt_ms(r.elapsed)).size(12.0).color(weak));
+                ui.label(RichText::new(fmt_ms(r.elapsed)).size(w11ui::tokens::TEXT_SMALL).color(weak));
                 if r.phase == crate::script::Phase::Pre && r.error.is_some() {
-                    ui.label(RichText::new(tr!("script.not_sent")).size(12.0).color(red));
+                    ui.label(RichText::new(tr!("script.not_sent")).size(w11ui::tokens::TEXT_SMALL).color(red));
                 }
                 if !r.set.is_empty() {
                     let names: Vec<String> = r.set.iter().map(|(k, v)| if v.is_some() { k.clone() } else { format!("−{k}") }).collect();
-                    ui.label(RichText::new(tr!("script.vars_set", v = names.join(", "))).size(12.0).color(weak));
+                    ui.label(RichText::new(tr!("script.vars_set", v = names.join(", "))).size(w11ui::tokens::TEXT_SMALL).color(weak));
                 }
             });
             ui.add_space(2.0);
@@ -1405,7 +1403,7 @@ fn reports_ui(ui: &mut Ui, reports: &[crate::script::Report]) {
                     ui.label(RichText::new(mark).strong().color(c));
                     ui.label(&t.name);
                     if let Some(e) = &t.error {
-                        ui.label(RichText::new(e).size(12.5).color(weak));
+                        ui.label(RichText::new(e).size(w11ui::tokens::TEXT_SMALL).color(weak));
                     }
                 });
             }
@@ -1418,7 +1416,7 @@ fn reports_ui(ui: &mut Ui, reports: &[crate::script::Report]) {
                 ui.add(egui::Label::new(RichText::new(text).font(mono(12.5)).color(c)).wrap());
             }
             if r.error.is_none() && r.tests.is_empty() && r.logs.is_empty() {
-                ui.label(RichText::new(tr!("script.no_output")).size(12.5).color(weak));
+                ui.label(RichText::new(tr!("script.no_output")).size(w11ui::tokens::TEXT_SMALL).color(weak));
             }
             ui.add_space(10.0);
         }
@@ -1448,12 +1446,12 @@ fn scripts_ui(ui: &mut Ui, key: &str, s: &mut model::Scripts, post: &mut bool) {
     ui.horizontal(|ui| {
         for (val, label, has) in [(false, tr!("script.pre"), !s.pre.trim().is_empty()), (true, tr!("script.post"), !s.post.trim().is_empty())] {
             let text = if has { format!("{label} •") } else { label };
-            if ui.selectable_label(*post == val, text).clicked() {
+            if w11ui::check::option(ui, *post == val, text).clicked() {
                 *post = val;
             }
         }
         ui.separator();
-        ui.label(RichText::new(tr!("script.insert")).size(12.0).color(ui.visuals().weak_text_color()));
+        ui.label(RichText::new(tr!("script.insert")).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
         let code = if *post { &mut s.post } else { &mut s.pre };
         for (label, snippet) in snippets(*post) {
             if ui.small_button(label).clicked() {
@@ -1485,5 +1483,5 @@ fn scripts_ui(ui: &mut Ui, key: &str, s: &mut model::Scripts, post: &mut bool) {
     let t = code.clone();
     widgets::ime(ui, &out, &t, true);
     ui.add_space(4.0);
-    ui.label(RichText::new(tr!("script.help")).size(12.0).color(ui.visuals().weak_text_color()));
+    ui.label(RichText::new(tr!("script.help")).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
 }

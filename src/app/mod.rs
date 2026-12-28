@@ -28,6 +28,9 @@ pub struct App {
     settings: Settings,
     projects: Vec<Project>,
     active: usize,
+    /// A Start tab after the projects ("+" opens it; picking a folder there turns it into the
+    /// project). With no project at all the Start tab is always there.
+    start: bool,
     session: Option<Session>,
     session_dirty: bool,
     session_gen: u64,
@@ -114,6 +117,7 @@ impl App {
             settings,
             projects: vec![],
             active: 0,
+            start: false,
             session,
             session_dirty: true,
             session_gen: 0,
@@ -209,6 +213,31 @@ impl App {
         if i < self.projects.len() {
             self.active = i;
             self.session_dirty = true;
+        } else if i == self.projects.len() && self.start {
+            self.active = i;
+        }
+    }
+
+    /// Is the Start tab the one shown?
+    fn on_start(&self) -> bool {
+        self.active >= self.projects.len()
+    }
+
+    /// Number of tabs in the strip: the projects, plus the Start tab.
+    fn tab_count(&self) -> usize {
+        self.projects.len() + usize::from(self.start || self.projects.is_empty())
+    }
+
+    /// "+": a Start tab (the start page: open a folder, recent projects), not the folder dialog.
+    fn new_start_tab(&mut self) {
+        self.start = true;
+        self.active = self.projects.len();
+    }
+
+    fn close_start_tab(&mut self) {
+        if !self.projects.is_empty() {
+            self.start = false;
+            self.active = self.active.min(self.projects.len() - 1);
         }
     }
 
@@ -267,7 +296,12 @@ impl App {
         } else {
             match Project::open(&path) {
                 Ok(p) => {
+                    // opened from the Start tab: the project takes the Start tab's place
+                    let from_start = self.start && self.on_start();
                     self.projects.push(p);
+                    if from_start {
+                        self.start = false;
+                    }
                     let n = self.projects.len() - 1;
                     self.activate(n);
                     self.settings.add_recent(&path);
@@ -566,8 +600,12 @@ impl App {
                 }
             }
             CloseProject => {
-                let i = self.active;
-                self.close_project(i, false);
+                if self.on_start() {
+                    self.close_start_tab();
+                } else {
+                    let i = self.active;
+                    self.close_project(i, false);
+                }
             }
             CloseWindow => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             NewRequest => self.new_request(None),
@@ -617,13 +655,13 @@ impl App {
             }
             About => self.about = true,
             NextTab => {
-                let n = self.projects.len();
+                let n = self.tab_count();
                 if n > 0 {
                     self.activate((self.active + 1) % n);
                 }
             }
             PrevTab => {
-                let n = self.projects.len();
+                let n = self.tab_count();
                 if n > 0 {
                     self.activate((self.active + n - 1) % n);
                 }
@@ -696,6 +734,7 @@ impl App {
     }
 }
 
+
 impl eframe::App for App {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         if let Some(t) = &mut self.ti {
@@ -749,7 +788,10 @@ impl eframe::App for App {
         for a in std::mem::take(&mut self.pending) {
             self.run(&ctx, a);
         }
-        self.active = self.active.min(self.projects.len().saturating_sub(1));
+        if self.projects.is_empty() {
+            self.start = false;
+        }
+        self.active = self.active.min(self.tab_count().saturating_sub(1));
         self.poll_jobs(&ctx);
         let focused = ctx.input(|i| i.focused);
         if let Some(p) = self.projects.get_mut(self.active) {
@@ -766,7 +808,7 @@ impl eframe::App for App {
         if self.settings.status_bar {
             self.status_bar(ui);
         }
-        if self.projects.is_empty() {
+        if self.on_start() {
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(ui.visuals().panel_fill))
                 .show(ui, |ui| self.welcome(ui));

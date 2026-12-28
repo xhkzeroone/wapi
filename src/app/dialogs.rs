@@ -1,6 +1,6 @@
 //! Dialogs, each a real window with the system frame.
 
-use egui::{Align, Color32, RichText, TextEdit, Ui, vec2};
+use egui::{Align, RichText, TextEdit, Ui, vec2};
 
 use super::App;
 use crate::model::Env;
@@ -18,19 +18,31 @@ pub enum Dialog {
     Delete { project: String, sel: Sel, name: String },
 }
 
-/// Buttons at the bottom right; the last one is the accent one. Returns the index clicked.
+/// Buttons at the bottom right, 16 from the content, 8 apart, each at least 96 wide (Dialog
+/// rule): `labels[0]` (Cancel) at the right edge, the last one, the main button, leftmost.
+/// Returns the index clicked.
 fn buttons(ui: &mut Ui, labels: &[String], enter_default: bool) -> Option<usize> {
+    buttons_ex(ui, labels, enter_default, false)
+}
+
+/// [`buttons`]; `danger`: the main button deletes for good (red).
+fn buttons_ex(ui: &mut Ui, labels: &[String], enter_default: bool, danger: bool) -> Option<usize> {
+    use w11ui::tokens as tk;
     let mut hit = None;
+    let w = ui.available_width();
     ui.with_layout(egui::Layout::bottom_up(Align::Max), |ui| {
-        ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(vec2(w, tk::CONTROL_H), egui::Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = tk::SPACE_8;
             let n = labels.len();
             for (i, l) in labels.iter().enumerate() {
-                let r = if i + 1 == n {
-                    widgets::accent_button(ui, l, 88.0)
+                let b = if i + 1 < n {
+                    w11ui::button::standard(l.as_str())
+                } else if danger {
+                    w11ui::button::danger(l.as_str())
                 } else {
-                    ui.add(egui::Button::new(l).min_size(vec2(88.0, 30.0)))
+                    w11ui::button::accent(l.as_str())
                 };
-                if r.clicked() {
+                if ui.add(b.dialog()).clicked() {
                     hit = Some(i);
                 }
             }
@@ -50,14 +62,14 @@ impl App {
                     ui.add_space(10.0);
                     ui.add(egui::Image::new(egui::include_image!("../../assets/wapi.svg")).fit_to_exact_size(vec2(72.0, 72.0)));
                     ui.add_space(6.0);
-                    ui.label(RichText::new(tr!("app.name")).size(20.0).strong());
+                    ui.label(RichText::new(tr!("app.name")).size(w11ui::tokens::TEXT_TITLE).strong());
                     ui.label(tr!("about.version", v = env!("CARGO_PKG_VERSION")));
                     ui.add_space(6.0);
                     ui.label(tr!("about.desc"));
                     ui.add_space(6.0);
                     ui.hyperlink_to("github.com/xhkzeroone/wapi", env!("CARGO_PKG_REPOSITORY"));
                     ui.add_space(4.0);
-                    ui.label(RichText::new(tr!("about.license")).small().color(ui.visuals().weak_text_color()));
+                    ui.label(RichText::new(tr!("about.license")).size(w11ui::tokens::TEXT_CAPTION).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
                 });
             });
             if !open {
@@ -67,8 +79,7 @@ impl App {
         if let Some(e) = self.error.clone() {
             let mut ok = false;
             let open = w11ui::chrome::dialog_window(ctx, "error", &tr!("app.name"), [460.0, 170.0], |ui| {
-                ui.add_space(6.0);
-                ui.label(&e);
+                ui.add(egui::Label::new(&e).wrap());
                 if buttons(ui, &[tr!("dlg.ok")], true).is_some() {
                     ok = true;
                 }
@@ -95,9 +106,8 @@ impl App {
                 let mut answer = None;
                 let h = 170.0 + 18.0 * names.len().min(6) as f32;
                 let open = w11ui::chrome::dialog_window(ctx, "unsaved", &tr!("app.name"), [460.0, h], |ui| {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(tr!("unsaved.title", p = pname)).size(15.0).strong());
-                    ui.add_space(4.0);
+                    ui.label(RichText::new(tr!("unsaved.title", p = pname)).size(w11ui::tokens::TEXT_SUBTITLE).strong());
+                    ui.add_space(w11ui::tokens::SPACE_4);
                     for n in names.iter().take(6) {
                         ui.label(format!("• {n}"));
                     }
@@ -127,8 +137,7 @@ impl App {
                 let mut answer = None;
                 let first = std::mem::take(focus);
                 let open = w11ui::chrome::dialog_window(ctx, "save_draft", &tr!("save.title"), [460.0, 230.0], |ui| {
-                    ui.add_space(4.0);
-                    egui::Grid::new("save_grid").num_columns(2).spacing(vec2(10.0, 10.0)).show(ui, |ui| {
+                    egui::Grid::new("save_grid").num_columns(2).spacing(vec2(w11ui::tokens::SPACE_12, w11ui::tokens::SPACE_8)).show(ui, |ui| {
                         ui.label(tr!("save.name"));
                         let o = TextEdit::singleline(name).desired_width(300.0).show(ui);
                         let s = name.clone();
@@ -158,9 +167,9 @@ impl App {
                         });
                         ui.end_row();
                     });
-                    ui.add_space(4.0);
+                    ui.add_space(w11ui::tokens::SPACE_8);
                     let file = crate::model::free_rel(&self.projects[i].root, group.trim().trim_matches('/'), name);
-                    ui.label(RichText::new(tr!("save.file", f = file)).size(12.0).color(ui.visuals().weak_text_color()));
+                    ui.label(RichText::new(tr!("save.file", f = file)).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
                     answer = buttons(ui, &[tr!("dlg.cancel"), tr!("act.save")], true);
                 });
                 match (open, answer) {
@@ -234,7 +243,7 @@ impl App {
                         let o = TextEdit::singleline(&mut env.name).desired_width(200.0).show(ui);
                         let s = env.name.clone();
                         widgets::ime(ui, &o, &s, false);
-                        ui.label(RichText::new(&file_hint).size(12.0).color(ui.visuals().weak_text_color()));
+                        ui.label(RichText::new(&file_hint).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
                     });
                     ui.add_space(6.0);
                     egui::ScrollArea::vertical().max_height(270.0).auto_shrink(false).show(ui, |ui| {
@@ -244,7 +253,7 @@ impl App {
                     if let Some(e) = error {
                         ui.label(RichText::new(e.as_str()).color(ui.visuals().error_fg_color));
                     }
-                    ui.label(RichText::new(tr!("env.hint")).size(12.0).color(ui.visuals().weak_text_color()));
+                    ui.label(RichText::new(tr!("env.hint")).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
                     answer = buttons(ui, &[tr!("dlg.cancel"), tr!("act.save")], false);
                 });
                 match (open, answer) {
@@ -284,12 +293,10 @@ impl App {
                 let file = matches!(sel, Sel::File(_));
                 let mut answer = None;
                 let open = w11ui::chrome::dialog_window(ctx, "delete", &tr!("app.name"), [440.0, 170.0], |ui| {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(tr!("delete.title", n = name.clone())).size(15.0).strong());
-                    ui.add_space(4.0);
-                    ui.label(if file { tr!("delete.file") } else { tr!("delete.draft") });
-                    ui.visuals_mut().selection.bg_fill = Color32::from_rgb(0xc4, 0x2b, 0x1c);
-                    answer = buttons(ui, &[tr!("dlg.cancel"), tr!("act.delete")], false);
+                    ui.label(RichText::new(tr!("delete.title", n = name.clone())).size(w11ui::tokens::TEXT_SUBTITLE).strong());
+                    ui.add_space(w11ui::tokens::SPACE_4);
+                    ui.add(egui::Label::new(if file { tr!("delete.file") } else { tr!("delete.draft") }).wrap());
+                    answer = buttons_ex(ui, &[tr!("dlg.cancel"), tr!("act.delete")], false, true);
                 });
                 match (open, answer) {
                     (false, _) | (_, Some(0)) => false,
