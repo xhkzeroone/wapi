@@ -58,6 +58,8 @@ pub struct App {
     recent_checked: Instant,
     /// Height of the request part, as drawn last.
     req_height: f32,
+    /// Height of the request controls above the tab content, measured each frame.
+    req_fixed_h: f32,
     /// A curl command pasted into the URL bar this frame.
     pending_import: Option<String>,
     pending_new_env: bool,
@@ -143,6 +145,7 @@ impl App {
             closing: false,
             recent_checked: Instant::now(),
             req_height,
+            req_fixed_h: 190.0,
             pending_import: None,
             pending_new_env: false,
             pending_clear_script_vars: false,

@@ -5,7 +5,7 @@ tab:
   start: Start
 menu:
   file: File
-  request: Request
+  request: Edit
   view: View
   help: Help
   env: Environment
@@ -51,6 +51,19 @@ env:
   name: "Name:"
   var: variable
   hint: "Use them in requests as {{name}}. Saved as a JSON file in the project's env/ folder."
+envv:
+  tip: "Variables of %{n}"
+  title: "Variables of %{n}"
+  hint: "Changing a value here sets it for now: wapi keeps it like the values scripts set and never writes it into %{f}."
+  empty: This environment has no variables yet.
+  reset: "Back to the value in the file: %{v}"
+  remove: Remove this variable set for now
+  new_hint: new variable
+  value_hint: value, for now
+  temp: temporary
+  add: Add
+  clear: "Clear temporary values (%{n})"
+  edit_file: Edit environment file…
 side:
   search: Find (Ctrl+P)
   drafts: Drafts

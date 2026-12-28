@@ -5,7 +5,7 @@ tab:
   start: Bắt đầu
 menu:
   file: Tệp
-  request: Request
+  request: Sửa
   view: Xem
   help: Trợ giúp
   env: Môi trường
@@ -51,6 +51,19 @@ env:
   name: "Tên:"
   var: biến
   hint: "Dùng trong request dưới dạng {{tên}}. Lưu thành tệp JSON trong thư mục env/ của project."
+envv:
+  tip: "Biến của %{n}"
+  title: "Biến của %{n}"
+  hint: "Đổi giá trị ở đây là đặt tạm: wapi giữ nó như biến do script đặt, không ghi vào %{f}."
+  empty: Môi trường này chưa có biến nào.
+  reset: "Về lại giá trị trong file: %{v}"
+  remove: Bỏ biến đặt tạm này
+  new_hint: biến mới
+  value_hint: giá trị, đặt tạm
+  temp: tạm
+  add: Thêm
+  clear: "Xoá giá trị tạm (%{n})"
+  edit_file: Sửa file môi trường…
 side:
   search: Tìm (Ctrl+P)
   drafts: Nháp

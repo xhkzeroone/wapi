@@ -17,10 +17,14 @@ pub struct Settings {
     pub status_bar: bool,
     /// The curl pane on the right of the request is open.
     pub curl_pane: bool,
-    /// Share of the right pane given to the request (the response gets the rest).
+    /// Share of the right pane given to the request (the response gets the rest). Every
+    /// window starts at [`SPLIT_DEFAULT`]; a drag holds for that window.
     pub split: f32,
     pub recent: Vec<PathBuf>,
 }
+
+/// Request two thirds, response one third.
+pub const SPLIT_DEFAULT: f32 = 2.0 / 3.0;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -30,7 +34,7 @@ impl Default for Settings {
             follow_redirects: true,
             status_bar: true,
             curl_pane: false,
-            split: 0.42,
+            split: SPLIT_DEFAULT,
             recent: vec![],
         }
     }
@@ -42,10 +46,13 @@ fn path() -> PathBuf {
 
 impl Settings {
     pub fn load() -> Self {
-        std::fs::read(path())
+        let mut s: Settings = std::fs::read(path())
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // a new window always opens with the response at a third of the height
+        s.split = SPLIT_DEFAULT;
+        s
     }
 
     pub fn save(&self) {

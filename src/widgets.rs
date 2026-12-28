@@ -103,8 +103,8 @@ pub fn kv_table(ui: &mut Ui, id: &str, rows: &mut Vec<Kv>, known: &Vars, key_hin
     let line = v.widgets.noninteractive.bg_stroke.color;
     // header
     let (hr, _) = ui.allocate_exact_size(vec2(w, 22.0), Sense::hover());
-    let weak = v.weak_text_color();
-    let small = FontId::proportional(12.0);
+    let weak = w11ui::tokens::colors(&v).text_secondary;
+    let small = FontId::proportional(w11ui::tokens::TEXT_SMALL);
     // where the text of the columns started last frame
     let cols_id = egui::Id::unique((id, "cols"));
     let (kx, vx) = ui.ctx().data(|d| d.get_temp::<(f32, f32)>(cols_id)).unwrap_or((34.0, 34.0 + key_w + 8.0));
@@ -155,7 +155,8 @@ pub fn kv_table(ui: &mut Ui, id: &str, rows: &mut Vec<Kv>, known: &Vars, key_hin
                 }
             }
         });
-        ui.painter().hline(r.response.rect.x_range(), r.response.rect.max.y + 1.0, Stroke::new(1.0, line.gamma_multiply(0.5)));
+        // as long as the header's line (the row itself stops before the × column)
+        ui.painter().hline(hr.x_range(), r.response.rect.max.y + 1.0, Stroke::new(1.0, line.gamma_multiply(0.5)));
     }
     if !blank.key.is_empty() || !blank.value.is_empty() {
         rows.push(blank);

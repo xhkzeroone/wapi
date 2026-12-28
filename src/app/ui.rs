@@ -18,6 +18,14 @@ use crate::project::{ReqTab, RespTab};
 use crate::session::Sel;
 use crate::widgets::{self, mono};
 
+/// The script / body editor never gets smaller than this (about three lines).
+const EDITOR_MIN_H: f32 = 64.0;
+/// Room the tab content keeps under the request controls: the script row, [`EDITOR_MIN_H`] and
+/// the help line (two lines when wrapped).
+const TAB_MIN_H: f32 = 30.0 + 6.0 + EDITOR_MIN_H + 4.0 + 36.0;
+/// Smallest response part.
+const RESP_MIN_H: f32 = 120.0;
+
 /// Sidebar row the user clicked or picked from its menu.
 enum RowAct {
     Select(Sel),
@@ -99,6 +107,8 @@ impl App {
                         }
                         ui.add_space(4.0);
                         self.env_picker(ui, out);
+                        ui.add_space(4.0);
+                        self.env_vars_button(ui, out);
                         ui.add_space(4.0);
                         let r = widgets::icon_text_button(ui, widgets::paint_clock, &tr!("tool.history"), history_on)
                             .on_hover_text(format!("{} (Ctrl+H)", tr!("act.history")));
@@ -190,6 +200,155 @@ impl App {
                 }
             }
         });
+    }
+
+    /// Eye button left of the environment: a flyout with the variables of the current
+    /// environment. A value changed there is a temporary value, kept by wapi like the ones
+    /// scripts set and never written into env/*.json; × gives the file's value back.
+    fn env_vars_button(&mut self, ui: &mut Ui, out: &mut Vec<Action>) {
+        use w11ui::tokens as tk;
+        let Some(p) = self.project() else { return };
+        let Some(env) = p.env().cloned() else { return };
+        let temp = p.script_vars.get(&p.env).cloned().unwrap_or_default();
+        let file = env.map();
+        // the env file's order first, then names only set for now
+        let mut names: Vec<String> = env.vars.iter().filter(|k| k.enabled && !k.key.is_empty()).map(|k| k.key.clone()).collect();
+        names.dedup();
+        names.extend(temp.keys().filter(|k| !file.contains_key(*k)).cloned());
+        let file_name = format!("env/{}.json", env.name);
+        let popup_id = egui::Id::unique("env_vars_flyout");
+        let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+        let tip = tr!("envv.tip", n = env.name);
+        let resp = icons::button(ui, Icon::Eye, &tip, open);
+        let mut ops: Vec<(String, Option<String>)> = vec![];
+        let mut clear = false;
+        egui::Popup::from_toggle_button_response(&resp)
+            .id(popup_id)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .align(egui::RectAlign::BOTTOM_END)
+            .width(460.0)
+            .show(|ui| {
+                ui.spacing_mut().item_spacing = vec2(tk::SPACE_8, tk::SPACE_4);
+                let c = tk::colors(ui.visuals());
+                let dark = ui.visuals().dark_mode;
+                let mono_f = FontId::monospace(tk::TEXT_MONO);
+                ui.label(RichText::new(tr!("envv.title", n = env.name)).size(tk::TEXT_SUBTITLE).strong());
+                ui.label(RichText::new(tr!("envv.hint", f = file_name)).size(tk::TEXT_SMALL).color(c.text_secondary));
+                ui.add_space(tk::SPACE_12 - tk::SPACE_4);
+                if names.is_empty() {
+                    ui.label(RichText::new(tr!("envv.empty")).color(c.text_secondary));
+                }
+                // an input of the shared style: 30 high, stroke_field, 2 px accent underline on focus
+                let field = |ui: &mut Ui, id: egui::Id, text: &mut String, hint: &str, w: f32| -> egui::Response {
+                    let focused = ui.memory(|m| m.has_focus(id));
+                    let fr = tk::field_frame(ui, false, focused).show(ui, |ui| {
+                        ui.set_width(w - 2.0 * tk::PAD_FIELD_X - 2.0);
+                        TextEdit::singleline(text)
+                            .id(id)
+                            .font(FontId::monospace(tk::TEXT_MONO))
+                            .hint_text(hint)
+                            .frame(egui::Frame::NONE)
+                            .margin(egui::Margin::ZERO)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .min_size(vec2(0.0, tk::CONTROL_H - 2.0))
+                            .desired_width(f32::INFINITY)
+                            .show(ui)
+                            .response
+                    });
+                    if focused {
+                        tk::paint_field_focus(ui, fr.response.rect);
+                    }
+                    fr.inner.response
+                };
+                let name_w = 150.0;
+                egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, true]).show(ui, |ui| {
+                    for k in &names {
+                        let is_temp = temp.contains_key(k);
+                        let mut val = temp.get(k).or(file.get(k)).cloned().unwrap_or_default();
+                        let row = vec2(ui.available_width(), tk::CONTROL_H);
+                        ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(Align::Center), |ui| {
+                            // name, and the "temporary" label badge (orange = changed) at its right
+                            let (nr, _) = ui.allocate_exact_size(vec2(name_w, tk::CONTROL_H), Sense::hover());
+                            let mut text_w = name_w;
+                            if is_temp {
+                                let g = ui.painter().layout_no_wrap(tr!("envv.temp"), FontId::proportional(tk::TEXT_SMALL), c.warning);
+                                let bw = g.size().x + 2.0 * tk::SPACE_8 + 4.0; // lề 10
+                                let br = Rect::from_min_size(pos2(nr.max.x - bw - tk::SPACE_8, nr.center().y - 12.0), vec2(bw, 24.0));
+                                ui.painter().rect_filled(br, tk::RADIUS_SM, c.warning.gamma_multiply(if dark { 0.24 } else { 0.16 }));
+                                let tp = br.center() - g.size() / 2.0;
+                                ui.painter().galley(tp, g.clone(), c.warning);
+                                ui.painter().galley(tp + vec2(0.4, 0.0), g, c.warning); // đậm
+                                text_w = br.min.x - nr.min.x - tk::SPACE_8;
+                            }
+                            let g = ui.painter().layout_no_wrap(k.clone(), mono_f.clone(), c.text_primary);
+                            let tr_ = Rect::from_min_size(nr.min, vec2(text_w, nr.height()));
+                            ui.painter().with_clip_rect(tr_).galley(pos2(nr.min.x, nr.center().y - g.size().y / 2.0), g, c.text_primary);
+                            let end_w = tk::ICON_BUTTON_W;
+                            let w = ui.available_width() - end_w - ui.spacing().item_spacing.x;
+                            let r = field(ui, egui::Id::unique(("envv", &env.name, k)), &mut val, "", w);
+                            if r.changed() {
+                                // back to the file's value: no temporary value any more
+                                let same = file.get(k) == Some(&val);
+                                ops.push((k.clone(), if same { None } else { Some(val.clone()) }));
+                            }
+                            if is_temp {
+                                let back = match file.get(k) {
+                                    Some(v) => tr!("envv.reset", v = short(v, 60)),
+                                    None => tr!("envv.remove"),
+                                };
+                                if icons::button(ui, Icon::Close, &back, false).clicked() {
+                                    ops.push((k.clone(), None));
+                                }
+                            } else {
+                                ui.add_space(end_w);
+                            }
+                        });
+                    }
+                    // a name that is not in the env file yet, for now only: name and value in the
+                    // same columns as the rows above, + where their × is
+                    let new_id = egui::Id::unique(("envv_new", &env.name));
+                    let (mut new_k, mut new_v): (String, String) = ui.data(|d| d.get_temp(new_id)).unwrap_or_default();
+                    let row = vec2(ui.available_width(), tk::CONTROL_H);
+                    ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(Align::Center), |ui| {
+                        let gap = ui.spacing().item_spacing.x;
+                        let rk = field(ui, egui::Id::unique(("envv_new_k", &env.name)), &mut new_k, &tr!("envv.new_hint"), name_w);
+                        let w = ui.available_width() - tk::ICON_BUTTON_W - gap;
+                        let rv = field(ui, egui::Id::unique(("envv_new_v", &env.name)), &mut new_v, &tr!("envv.value_hint"), w);
+                        let name = new_k.trim().to_string();
+                        let ok = !name.is_empty() && !names.contains(&name);
+                        let enter = (rk.lost_focus() || rv.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        let add = ui.add_enabled_ui(ok, |ui| icons::button(ui, Icon::Plus, &tr!("envv.add"), false)).inner.clicked();
+                        if ok && (add || enter) {
+                            ops.push((name, Some(std::mem::take(&mut new_v))));
+                            new_k.clear();
+                        }
+                    });
+                    ui.data_mut(|d| d.insert_temp(new_id, (new_k, new_v)));
+                });
+                ui.add_space(tk::SPACE_8 - tk::SPACE_4);
+                ui.add(egui::Separator::default().spacing(tk::SPACE_8));
+                // buttons share the rows' right edge
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), tk::CONTROL_H), egui::Layout::right_to_left(Align::Center), |ui| {
+                    // both buttons as wide as the wider label
+                    let n = temp.len();
+                    let (l_edit, l_clear) = (tr!("envv.edit_file"), tr!("envv.clear", n = n));
+                    let text_w = |t: &str| ui.painter().layout_no_wrap(t.to_string(), FontId::proportional(tk::TEXT_BODY), Color32::WHITE).size().x;
+                    let bw = (text_w(&l_edit).max(text_w(&l_clear)) + 2.0 * tk::SPACE_12).max(96.0);
+                    if ui.add(w11ui::button::standard(l_edit).min_width(bw)).clicked() {
+                        out.push(Action::EditEnv);
+                        ui.close();
+                    }
+                    if ui.add_enabled(n > 0, w11ui::button::standard(l_clear).min_width(bw)).clicked() {
+                        clear = true;
+                    }
+                });
+            });
+        if let Some(p) = self.project_mut() {
+            if clear {
+                p.clear_script_vars();
+            }
+            p.apply_script_vars(&ops);
+        }
     }
 
     pub(super) fn status_bar(&mut self, ui: &mut Ui) {
@@ -318,13 +477,20 @@ impl App {
                 // search box and "+"
                 ui.horizontal(|ui| {
                     let p = &mut self.projects[self.active];
-                    let w = ui.available_width() - 36.0;
+                    use w11ui::tokens as tk;
                     let sid = egui::Id::unique(("search", &pid));
-                    // search field: 30 high, field frame, search icon 14, text centred
+                    // search field: 30 high, field frame, search icon 14, text centred. Every width
+                    // is fixed from the row's width, so the field can never ask for more room
+                    // than the sidebar has (that made the panel grow by itself)
+                    let gap = ui.spacing().item_spacing.x;
+                    let field_w = (ui.available_width() - tk::ICON_BUTTON_W - gap).max(60.0);
+                    let inner_w = field_w - 2.0 * tk::PAD_FIELD_X - 2.0;
+                    let text_w = (inner_w - tk::ICON_SM - gap).max(20.0);
                     let focused = ui.memory(|m| m.has_focus(sid));
                     let r = w11ui::tokens::field_frame(ui, false, focused)
                         .show(ui, |ui| {
-                            ui.set_height(w11ui::tokens::CONTROL_H - 2.0);
+                            ui.set_width(inner_w);
+                            ui.set_height(tk::CONTROL_H - 2.0);
                             ui.horizontal_centered(|ui| {
                                 let (ir, _) = ui.allocate_exact_size(vec2(w11ui::tokens::ICON_SM, w11ui::tokens::ICON_SM), Sense::hover());
                                 icons::paint(ui.painter(), ir, Icon::Search, w11ui::tokens::colors(ui.visuals()).text_secondary);
@@ -332,10 +498,10 @@ impl App {
                                     .id(sid)
                                     .frame(egui::Frame::NONE)
                                     .margin(egui::Margin::ZERO)
-                                    .vertical_align(Align::Center)
+                                    .align(egui::Align2::LEFT_CENTER)
                                     .min_size(vec2(0.0, w11ui::tokens::CONTROL_H - 2.0))
                                     .hint_text(tr!("side.search"))
-                                    .desired_width(w - 40.0)
+                                    .desired_width(text_w)
                                     .show(ui);
                                 let s = p.search.clone();
                                 widgets::ime(ui, &out, &s, false);
@@ -585,23 +751,24 @@ impl App {
             self.settings.curl_pane = open;
             self.settings.save();
         }
+        // the request keeps room for all its controls and a few lines of the script / body
+        // editor; below that the divider stops (it never covers them), the response keeps 120
         let total = ui.available_height();
-        let default_h = (total * self.settings.split).clamp(160.0, (total - 160.0).max(160.0));
+        let req_min = 10.0 + self.req_fixed_h + TAB_MIN_H + 6.0;
+        let max_req = (total - RESP_MIN_H).max(req_min);
+        let default_h = (total * self.settings.split).clamp(req_min, max_req);
         let r = egui::Panel::top("request_part")
             .resizable(true)
             .default_size(default_h)
-            .size_range(150.0..=(total - 120.0).max(160.0))
+            .size_range(req_min..=max_req)
             .frame(egui::Frame::new().inner_margin(egui::Margin { left: w11ui::tokens::INSET_PANE, right: w11ui::tokens::INSET_PANE, top: 10, bottom: 6 }))
             .show(ui, |ui| self.request_editor(ui));
         let h = r.response.rect.height();
         if (h - self.req_height).abs() > 1.0 && !ui.input(|i| i.pointer.any_down()) {
             self.req_height = h;
             if total > 0.0 {
-                let s = (h / total).clamp(0.15, 0.85);
-                if (s - self.settings.split).abs() > 0.01 {
-                    self.settings.split = s;
-                    self.settings.save();
-                }
+                // held for this window only (a new window starts at a third again)
+                self.settings.split = (h / total).clamp(0.15, 0.9);
             }
         }
         let fill = {
@@ -781,6 +948,16 @@ impl App {
             it.req_tab = t;
         }
         ui.add_space(6.0);
+        let fixed_h = ui.cursor().top() - ui.max_rect().top();
+        // the script and body editors fill the rest of the request part and stretch with the
+        // divider; the other tabs scroll
+        let fills = it.req_tab == ReqTab::Scripts || (it.req_tab == ReqTab::Body && matches!(it.req.body.kind, BodyKind::Json | BodyKind::Text));
+        if fills {
+            match it.req_tab {
+                ReqTab::Body => body_ui(ui, &key, &mut it.req.body, &vars),
+                _ => scripts_ui(ui, &key, &mut it.req.scripts, &mut it.post_script),
+            }
+        } else {
         egui::ScrollArea::vertical().id_salt(("reqtab", &key)).auto_shrink(false).show(ui, |ui| match it.req_tab {
             ReqTab::Params => {
                 widgets::kv_table(ui, &format!("p{key}"), &mut it.req.params, &vars, &tr!("kv.param"), &tr!("kv.value_hint"));
@@ -794,6 +971,8 @@ impl App {
             ReqTab::Body => body_ui(ui, &key, &mut it.req.body, &vars),
             ReqTab::Scripts => scripts_ui(ui, &key, &mut it.req.scripts, &mut it.post_script),
         });
+        }
+        self.req_fixed_h = fixed_h;
         if let Some(s) = import {
             self.pending_import = Some(s);
         }
@@ -1269,15 +1448,24 @@ fn body_ui(ui: &mut Ui, key: &str, body: &mut model::Body, vars: &crate::vars::V
                 job.wrap.max_width = wrap;
                 ui.fonts_mut(|f| f.layout_job(job))
             };
-            let out = TextEdit::multiline(&mut body.text)
-                .id(egui::Id::unique(("body", key)))
-                .code_editor()
-                .desired_width(f32::INFINITY)
-                .desired_rows(8)
-                .lock_focus(true)
-                .hint_text(if json { "{\n  \"name\": \"{{name}}\"\n}" } else { "" })
-                .layouter(&mut layouter)
-                .show(ui);
+            let h = ui.available_height().max(EDITOR_MIN_H);
+            let out = egui::ScrollArea::vertical()
+                .id_salt(("body_scroll", key))
+                .max_height(h)
+                .auto_shrink(false)
+                .show(ui, |ui| {
+                    TextEdit::multiline(&mut body.text)
+                        .id(egui::Id::unique(("body", key)))
+                        .code_editor()
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(3)
+                        .min_size(vec2(0.0, h))
+                        .lock_focus(true)
+                        .hint_text(if json { "{\n  \"name\": \"{{name}}\"\n}" } else { "" })
+                        .layouter(&mut layouter)
+                        .show(ui)
+                })
+                .inner;
             let s = body.text.clone();
             widgets::ime(ui, &out, &s, true);
         }
@@ -1471,17 +1659,33 @@ fn scripts_ui(ui: &mut Ui, key: &str, s: &mut model::Scripts, post: &mut bool) {
         ui.fonts_mut(|f| f.layout_job(job))
     };
     let hint = if *post { tr!("script.post_hint") } else { tr!("script.pre_hint") };
-    let out = TextEdit::multiline(code)
-        .id(egui::Id::unique(("script", key, *post)))
-        .code_editor()
-        .desired_width(f32::INFINITY)
-        .desired_rows(8)
-        .lock_focus(true)
-        .hint_text(hint)
-        .layouter(&mut layouter)
-        .show(ui);
-    let t = code.clone();
-    widgets::ime(ui, &out, &t, true);
-    ui.add_space(4.0);
-    ui.label(RichText::new(tr!("script.help")).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
+    // the help line sits at the bottom (however many lines it wraps to); the editor takes
+    // exactly what is left above it, so it stretches with the divider and never pushes it
+    let help = RichText::new(tr!("script.help")).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary);
+    ui.with_layout(egui::Layout::bottom_up(Align::Min), |ui| {
+        ui.add(egui::Label::new(help).wrap());
+        ui.add_space(w11ui::tokens::SPACE_4);
+        ui.with_layout(egui::Layout::top_down(Align::Min), |ui| {
+            let h = (ui.available_height() - ui.spacing().item_spacing.y).max(EDITOR_MIN_H);
+            let out = egui::ScrollArea::vertical()
+                .id_salt(("script_scroll", key, *post))
+                .max_height(h)
+                .auto_shrink(false)
+                .show(ui, |ui| {
+                    TextEdit::multiline(code)
+                        .id(egui::Id::unique(("script", key, *post)))
+                        .code_editor()
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(3)
+                        .min_size(vec2(0.0, h))
+                        .lock_focus(true)
+                        .hint_text(hint)
+                        .layouter(&mut layouter)
+                        .show(ui)
+                })
+                .inner;
+            let t = code.clone();
+            widgets::ime(ui, &out, &t, true);
+        });
+    });
 }
