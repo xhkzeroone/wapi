@@ -9,6 +9,8 @@ mod app;
 mod curl;
 mod history;
 mod http;
+#[cfg(debug_assertions)]
+mod input_script;
 mod json_view;
 mod menu;
 mod model;

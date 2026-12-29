@@ -72,7 +72,7 @@ side:
   group_empty: (empty)
   new_in_group: New request in this group
   history: Sent requests
-  clear_history: Clear
+  clear_history: Clear the history of this project
   no_history: Nothing sent from this project yet.
   failed: failed
 req:
@@ -127,6 +127,11 @@ body:
   valid: ✓ Valid JSON
   invalid: "✗ JSON error at line %{l}, column %{c}"
   none_hint: This request has no body.
+hist:
+  title: "Sent at %{t}"
+  hint: "The request and the answer it got then. Send again for a new answer."
+  not_kept: "Only the request was kept for this send (made before the history kept answers)."
+  truncated: "The answer was longer than %{n}; only the beginning was kept."
 resp:
   tests: "Tests"
   console: "Console"

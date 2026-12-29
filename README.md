@@ -67,8 +67,9 @@ Send *auth › Đăng nhập* first: its script stores the token that *orders �
   next to *Send* copies the request as a curl command (Ctrl+Shift+C), with the variables
   filled in.
 - **Drafts**: Ctrl+N makes a request that is not a file yet; *Save* asks for a name and a group.
-- **History** (Ctrl+H): the last 300 requests sent, with status and time; click one to open it
-  again as a draft.
+- **History** (Ctrl+H): the last 300 requests sent, with status and time; click one to look at
+  that send again: its request in a draft, and the answer it got then (body, headers, and in Raw
+  the request as it went on the wire, variables replaced). Answers are kept up to 1 MB each.
 - Find a request by name or URL (Ctrl+P), rename (F2), duplicate (Ctrl+D), delete (to the
   Trash), show in the file manager.
 - Several projects in tabs, several windows; each window gets its projects, environment and
@@ -155,8 +156,8 @@ New files get a name from the request name (`Tạo đơn` → `tao-don.req.json`
 atomically, with keys in a fixed order, so diffs stay small. Hidden folders, `node_modules`,
 `target`, `vendor`, `dist` and `build` are skipped, four levels deep at most.
 
-Settings and the list of recent projects are in `~/.config/wapi/settings.json`; history and the
-session of each window in `~/.local/share/wapi/`.
+Settings and the list of recent projects are in `~/.config/wapi/settings.json`; history (the
+answers in `history/`) and the session of each window in `~/.local/share/wapi/`.
 
 ## Shortcuts
 

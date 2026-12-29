@@ -39,11 +39,21 @@ pub struct RespView {
     pub sent_url: String,
 }
 
+/// A send opened again from the history: when it was, and whether its answer was kept.
+#[derive(Clone, Debug)]
+pub struct FromHistory {
+    pub id: String,
+    pub time: u64,
+    /// The answer was not kept (sent before the history kept answers), or was cut.
+    pub note: Option<String>,
+}
+
 /// Longest body shown as text; the rest can be copied.
 const MAX_TEXT: usize = 1 << 20;
 
 impl RespView {
-    pub fn new(resp: Response, sent_url: String) -> RespView {
+    /// `sent`: the request as it went on the wire, shown over the answer in Raw.
+    pub fn new(resp: Response, sent_url: String, sent: Option<&crate::history::Sent>) -> RespView {
         let ctype = resp.header("content-type").unwrap_or("").to_lowercase();
         let looks_json = ctype.contains("json")
             || matches!(resp.body.iter().find(|b| !b.is_ascii_whitespace()), Some(b'{' | b'['));
@@ -55,7 +65,8 @@ impl RespView {
         if resp.body.len() > MAX_TEXT {
             text.push_str("\n…");
         }
-        let mut raw = format!("{} {} {}\n", resp.version.replace("HTTP_", "HTTP/").replace('_', "."), resp.status, resp.reason);
+        let mut raw = sent.map(|s| s.raw() + "\n").unwrap_or_default();
+        raw.push_str(&format!("{} {} {}\n", resp.version.replace("HTTP_", "HTTP/").replace('_', "."), resp.status, resp.reason));
         for (k, v) in &resp.headers {
             raw.push_str(&format!("{k}: {v}\n"));
         }
@@ -84,6 +95,8 @@ pub struct Item {
     pub post_script: bool,
     /// The file is gone but the item had unsaved changes.
     pub missing: bool,
+    /// Opened from the history (a draft with the request and the answer of that send).
+    pub from_history: Option<FromHistory>,
 }
 
 impl Item {
@@ -107,6 +120,7 @@ impl Item {
             reports: vec![],
             post_script: false,
             missing: false,
+            from_history: None,
         }
     }
 
@@ -133,8 +147,33 @@ impl Item {
     }
 }
 
+/// The View choices and the divider of a project tab, for that tab only (a new tab starts as
+/// they were last set; the History list starts closed and the divider at a third).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TabView {
+    pub history: bool,
+    pub curl_pane: bool,
+    pub status_bar: bool,
+    pub redirects: bool,
+    /// Share of the right pane given to the request.
+    pub split: f32,
+}
+
+impl TabView {
+    pub fn from_settings(s: &crate::settings::Settings) -> TabView {
+        TabView {
+            history: false,
+            curl_pane: s.curl_pane,
+            status_bar: s.status_bar,
+            redirects: s.follow_redirects,
+            split: crate::settings::SPLIT_DEFAULT,
+        }
+    }
+}
+
 pub struct Project {
     pub id: String,
+    pub view: TabView,
     pub root: PathBuf,
     pub name: String,
     pub items: Vec<Item>,
@@ -162,6 +201,7 @@ impl Project {
             .unwrap_or_else(|| root.display().to_string());
         let mut p = Project {
             id: model::new_id(),
+            view: TabView::from_settings(&crate::settings::Settings::load()),
             root: root.to_path_buf(),
             name,
             items: vec![],

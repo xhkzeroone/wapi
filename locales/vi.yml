@@ -72,7 +72,7 @@ side:
   group_empty: (trống)
   new_in_group: Request mới trong nhóm này
   history: Lịch sử gửi
-  clear_history: Xoá
+  clear_history: Xoá lịch sử của dự án này
   no_history: Chưa gửi request nào trong project này.
   failed: lỗi
 req:
@@ -127,6 +127,11 @@ body:
   valid: ✓ JSON hợp lệ
   invalid: "✗ Lỗi JSON ở dòng %{l}, cột %{c}"
   none_hint: Request này không có body.
+hist:
+  title: "Đã gửi lúc %{t}"
+  hint: "Request và kết quả nhận được lúc đó. Gửi lại để có kết quả mới."
+  not_kept: "Lần gửi này chỉ còn request (gửi trước khi lịch sử lưu kết quả)."
+  truncated: "Kết quả dài hơn %{n}, chỉ giữ phần đầu."
 resp:
   tests: "Tests"
   console: "Console"

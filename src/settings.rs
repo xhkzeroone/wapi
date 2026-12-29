@@ -1,4 +1,6 @@
-//! User preferences and the recent projects list, shared by all windows.
+//! User preferences and the recent projects list, shared by all windows. `curl_pane`,
+//! `status_bar` and `follow_redirects` are what a new project tab starts with: each tab keeps its
+//! own (`project::TabView`).
 
 use std::path::{Path, PathBuf};
 

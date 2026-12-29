@@ -2,11 +2,21 @@
   "name": "Đăng nhập",
   "method": "POST",
   "url": "{{host}}/login",
+  "headers": [
+    {
+      "key": "api-key",
+      "value": "1234"
+    },
+    {
+      "key": "requesttime",
+      "value": "{{$guuid}}"
+    }
+  ],
   "body": {
     "type": "json",
     "text": "{\n  \"user\": \"lan\",\n  \"password\": \"{{password}}\"\n}"
   },
   "scripts": {
-    "post": "pm.test(\"Đăng nhập được\", () => pm.response.to.have.status(200));\n\n// token mới cho các request sau ({{token}})\nconst body = pm.response.json();\npm.environment.set(\"token\", body.token);\nconsole.log(\"token hết hạn sau\", body.expires_in, \"giây\");\n"
+    "post": "pm.test(\"Đăng nhập được\", () => pm.response.to.have.status(200));\n\n// token mới cho các request sau ({{token}})\nconst body = pm.response.json();\npm.environment.set(\"token\", body.token);\nconsole.log(\"token hết hạn sau\", body.expires_in, \"giây\");\npm.test(\"Status 200\", () => pm.response.to.have.status(200));\n"
   }
 }

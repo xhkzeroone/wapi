@@ -47,7 +47,6 @@ pub struct App {
     about: bool,
     toast: Option<(String, Instant)>,
     history: Vec<history::Item>,
-    show_history: bool,
     focus_search: bool,
     focus_name: bool,
     focus_url: bool,
@@ -136,7 +135,6 @@ impl App {
             about: false,
             toast: None,
             history: history::load(),
-            show_history: false,
             focus_search: false,
             focus_name: false,
             focus_url: false,
@@ -210,6 +208,28 @@ impl App {
 
     fn project_mut(&mut self) -> Option<&mut Project> {
         self.projects.get_mut(self.active)
+    }
+
+    /// The View choices of the tab shown (the Start tab: as a new tab would get them).
+    fn view(&self) -> crate::project::TabView {
+        self.project()
+            .map_or_else(|| crate::project::TabView::from_settings(&self.settings), |p| p.view)
+    }
+
+    /// A View choice of the tab shown: `f` changes that tab only; `keep` saves it as the
+    /// choice of the tabs opened next.
+    fn set_view(
+        &mut self,
+        f: impl FnOnce(&mut crate::project::TabView),
+        keep: impl FnOnce(&mut crate::settings::Settings, &crate::project::TabView),
+    ) {
+        let mut v = self.view();
+        f(&mut v);
+        if let Some(p) = self.project_mut() {
+            p.view = v;
+        }
+        keep(&mut self.settings, &v);
+        self.settings.save();
     }
 
     fn activate(&mut self, i: usize) {
@@ -409,7 +429,7 @@ impl App {
 
     fn send(&mut self, ctx: &egui::Context) {
         let timeout = Duration::from_secs(self.settings.timeout_secs.max(1));
-        let follow = self.settings.follow_redirects;
+        let follow = self.view().redirects;
         let Some(p) = self.project_mut() else { return };
         let vars = p.vars();
         let Some(it) = p.current_mut() else { return };
@@ -419,6 +439,8 @@ impl App {
         // "?a=1" typed in the URL goes to the Params table
         it.req.split_query();
         it.error = None;
+        // a send from a history item: from now on it shows its own answer
+        it.from_history = None;
         it.job = Some(http::send(
             it.req.clone(),
             vars,
@@ -459,7 +481,11 @@ impl App {
                             error: None,
                             ms: job.started.elapsed().as_millis() as u64,
                             size: 0,
+                            id: history::new_id(),
                         };
+                        // what went out and what came back, to look at again from the history
+                        let sent = history::Sent::from_prepared(&out.prepared);
+                        let mut exchange = history::Exchange { sent: sent.clone(), response: None };
                         for r in &out.reports {
                             sets.extend(r.set.iter().cloned());
                         }
@@ -471,8 +497,10 @@ impl App {
                                 h.status = Some(r.status);
                                 h.ms = r.elapsed.as_millis() as u64;
                                 h.size = r.body.len() as u64;
+                                exchange.response = Some(history::Received::from_response(&r));
                                 it.error = None;
-                                it.resp = Some(RespView::new(r, out.prepared.url.clone()));
+                                it.from_history = None;
+                                it.resp = Some(RespView::new(r, out.prepared.url.clone(), Some(&sent)));
                                 if it.resp_tab == crate::project::RespTab::Scripts && it.reports.is_empty() {
                                     it.resp_tab = crate::project::RespTab::Body;
                                 }
@@ -489,6 +517,7 @@ impl App {
                                 }
                             }
                         }
+                        history::save_exchange(&h.id, &exchange);
                         done.push(h);
                     }
                 }
@@ -630,22 +659,27 @@ impl App {
                     self.dialog = Some(Dialog::ImportCurl { text: String::new(), error: None });
                 }
             }
-            ToggleRedirects => {
-                self.settings.follow_redirects = !self.settings.follow_redirects;
-                self.settings.save();
-            }
+            // View choices: the tab shown only, kept for the tabs opened next
+            ToggleRedirects => self.set_view(
+                |v| v.redirects = !v.redirects,
+                |s, v| s.follow_redirects = v.redirects,
+            ),
             Search => {
-                self.show_history = false;
+                if let Some(p) = self.project_mut() {
+                    p.view.history = false;
+                }
                 self.focus_search = true;
             }
-            ToggleHistory => self.show_history = !self.show_history,
+            ToggleHistory => {
+                if let Some(p) = self.project_mut() {
+                    p.view.history = !p.view.history;
+                }
+            }
             ToggleCurlPane => {
-                self.settings.curl_pane = !self.settings.curl_pane;
-                self.settings.save();
+                self.set_view(|v| v.curl_pane = !v.curl_pane, |s, v| s.curl_pane = v.curl_pane)
             }
             ToggleStatusBar => {
-                self.settings.status_bar = !self.settings.status_bar;
-                self.settings.save();
+                self.set_view(|v| v.status_bar = !v.status_bar, |s, v| s.status_bar = v.status_bar)
             }
             SetEnv(i) => self.set_env(i),
             EditEnv => self.edit_env(false),
@@ -725,10 +759,10 @@ impl App {
             has_request: cur.is_some(),
             can_save: cur.is_some_and(|i| i.is_draft() || i.modified()),
             sending: cur.is_some_and(|i| i.job.is_some()),
-            history: self.show_history,
-            curl_pane: self.settings.curl_pane,
-            status_bar: self.settings.status_bar,
-            redirects: self.settings.follow_redirects,
+            history: self.view().history,
+            curl_pane: self.view().curl_pane,
+            status_bar: self.view().status_bar,
+            redirects: self.view().redirects,
             envs: p.map(|p| p.envs.iter().map(|e| e.name.clone()).collect()).unwrap_or_default(),
             env: p.and_then(|p| p.envs.iter().position(|e| e.name == p.env)),
             recent: self.settings.recent.iter().map(|p| tilde(p)).collect(),
@@ -743,6 +777,8 @@ impl eframe::App for App {
         if let Some(t) = &mut self.ti {
             t.inject(raw);
         }
+        #[cfg(debug_assertions)]
+        crate::input_script::feed(_ctx, raw);
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
@@ -808,7 +844,7 @@ impl eframe::App for App {
         self.title_bar(ui);
         let menus = menu::build(&self.menu_state());
         self.tool_bar(ui, &menus, &mut out);
-        if self.settings.status_bar {
+        if self.view().status_bar {
             self.status_bar(ui);
         }
         if self.on_start() {

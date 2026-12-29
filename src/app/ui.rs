@@ -90,8 +90,8 @@ impl App {
     pub(super) fn tool_bar(&mut self, ui: &mut Ui, menus: &[(String, Vec<Entry>)], out: &mut Vec<Action>) {
         let global = self.menu.as_ref().is_some_and(|m| m.is_shown());
         let has_project = self.project().is_some();
-        let history_on = self.show_history;
-        let curl_open = self.settings.curl_pane;
+        let history_on = self.view().history;
+        let curl_open = self.view().curl_pane;
         egui::Panel::top("toolbar")
             .frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(w11ui::tokens::margin_bar()))
             .show_separator_line(true)
@@ -465,7 +465,7 @@ impl App {
 
     pub(super) fn sidebar(&mut self, ui: &mut Ui) {
         let mut act: Option<RowAct> = None;
-        let show_history = self.show_history;
+        let show_history = self.view().history;
         let focus_search = std::mem::take(&mut self.focus_search);
         egui::Panel::left("sidebar")
             .resizable(true)
@@ -624,7 +624,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(RichText::new(tr!("side.history")).strong().size(w11ui::tokens::TEXT_BODY));
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                if !rows.is_empty() && ui.small_button(tr!("side.clear_history")).clicked() {
+                if !rows.is_empty() && icons::button(ui, Icon::Delete, &tr!("side.clear_history"), false).clicked() {
                     *act = Some(RowAct::ClearHistory);
                 }
             });
@@ -637,13 +637,19 @@ impl App {
                 ui.label(RichText::new(tr!("side.no_history")).size(w11ui::tokens::TEXT_SMALL).color(w11ui::tokens::colors(ui.visuals()).text_secondary));
             }
             let dark = ui.visuals().dark_mode;
+            // the send being looked at: selected as in the request tree
+            let open_id = p.current().and_then(|it| it.from_history.as_ref()).map(|f| f.id.clone());
             for i in rows {
                 let h = &self.history[i];
                 let w = ui.available_width();
                 let (rect, resp) = ui.allocate_exact_size(vec2(w, 40.0), Sense::click());
                 let v = ui.visuals();
-                if resp.hovered() {
-                    ui.painter().rect_filled(w11ui::tokens::row_fill_rect(rect), w11ui::tokens::RADIUS_MD, w11ui::tokens::colors(v).subtle_hover);
+                let selected = !h.id.is_empty() && open_id.as_deref() == Some(h.id.as_str());
+                if let Some(f) = w11ui::icons::subtle_fill(ui, &resp, selected) {
+                    ui.painter().rect_filled(w11ui::tokens::row_fill_rect(rect), w11ui::tokens::RADIUS_MD, f);
+                }
+                if selected {
+                    w11ui::tokens::paint_selection_pill(ui, w11ui::tokens::row_fill_rect(rect));
                 }
                 widgets::method_label(ui, Rect::from_min_size(rect.min + vec2(8.0, 2.0), vec2(48.0, 18.0)), &h.request.method);
                 let (st, col) = match (h.status, &h.error) {
@@ -653,10 +659,20 @@ impl App {
                 };
                 let label = h.request.label();
                 let label = if label.is_empty() { h.url.clone() } else { label };
-                let g = ui.painter().layout(label, FontId::proportional(13.0), v.text_color(), rect.width() - 110.0);
-                ui.painter().galley(pos2(rect.min.x + 58.0, rect.min.y + 3.0), g, v.text_color());
-                ui.painter().text(pos2(rect.min.x + 58.0, rect.max.y - 4.0), egui::Align2::LEFT_BOTTOM, format!("{st} · {} ms · {}", h.ms, h.env), FontId::proportional(11.5), col);
-                ui.painter().text(pos2(rect.max.x - 6.0, rect.min.y + 4.0), egui::Align2::RIGHT_TOP, history::when(h.time), FontId::proportional(11.5), v.weak_text_color());
+                // the time on the right first: the name gets the room left of it, on ONE line
+                // (a long path cut with "…", the whole URL in the tooltip), so it never runs
+                // into the status line under it
+                let when = ui.painter().text(pos2(rect.max.x - 6.0, rect.min.y + 4.0), egui::Align2::RIGHT_TOP, history::when(h.time), FontId::proportional(11.5), v.weak_text_color());
+                let x = rect.min.x + 58.0;
+                let one_line = |text: String, size: f32, color: egui::Color32, max_w: f32| {
+                    let mut job = egui::text::LayoutJob::simple_singleline(text, FontId::proportional(size), color);
+                    job.wrap = egui::text::TextWrapping::truncate_at_width(max_w.max(10.0));
+                    ui.painter().layout_job(job)
+                };
+                let g = one_line(label, 13.0, v.text_color(), when.min.x - w11ui::tokens::SPACE_8 - x);
+                ui.painter().galley(pos2(x, rect.min.y + 3.0), g, v.text_color());
+                let g = one_line(format!("{st} · {} ms · {}", h.ms, h.env), 11.5, col, rect.max.x - 6.0 - x);
+                ui.painter().galley(pos2(x, rect.max.y - 4.0 - g.size().y), g, col);
                 if resp.on_hover_text(&h.url).clicked() {
                     *act = Some(RowAct::History(i));
                 }
@@ -705,11 +721,37 @@ impl App {
                 }
                 self.session_dirty = true;
             }
+            // a send of the history: its request (as written, in a draft) and the answer it
+            // got then; the list stays open to look at the others
             RowAct::History(i) => {
                 if let Some(h) = self.history.get(i).cloned() {
                     let p = &mut self.projects[pid];
-                    p.new_draft(h.request);
-                    self.show_history = false;
+                    // opened already: that draft again
+                    let open = (!h.id.is_empty())
+                        .then(|| p.items.iter().find(|it| it.from_history.as_ref().is_some_and(|f| f.id == h.id)).map(|it| it.sel.clone()))
+                        .flatten();
+                    if let Some(sel) = open {
+                        p.selected = Some(sel);
+                    } else {
+                        let sel = p.new_draft(h.request.clone());
+                        let ex = history::load_exchange(&h.id);
+                        if let Some(it) = p.find_mut(&sel) {
+                            let mut note = None;
+                            match ex.as_ref().and_then(|e| e.response.as_ref().map(|r| (e, r))) {
+                                Some((e, r)) => {
+                                    it.resp = Some(crate::project::RespView::new(r.to_response(), e.sent.url.clone(), Some(&e.sent)));
+                                    if r.truncated {
+                                        note = Some(tr!("hist.truncated", n = crate::fmt_size(history::MAX_BODY)));
+                                    }
+                                }
+                                None if ex.is_none() => note = Some(tr!("hist.not_kept")),
+                                None => {}
+                            }
+                            it.error = h.error.clone();
+                            it.resp_tab = RespTab::Body;
+                            it.from_history = Some(crate::project::FromHistory { id: h.id.clone(), time: h.time, note });
+                        }
+                    }
                     self.session_dirty = true;
                 }
             }
@@ -737,9 +779,11 @@ impl App {
         // lệnh curl: panel trượt ra từ bên phải, cạnh cả request lẫn kết quả (như pane xem trước của fexplorer).
         // Cửa sổ hẹp thì tạm ẩn, vẫn nhớ trạng thái bật.
         let fits = ui.available_width() >= 760.0;
-        let mut open = self.settings.curl_pane && fits;
+        // each project tab keeps its own pane width and divider
+        let pid = self.project().map(|p| p.id.clone()).unwrap_or_default();
+        let mut open = self.view().curl_pane && fits;
         let was_open = open;
-        egui::Panel::right("curl_pane")
+        egui::Panel::right(("curl_pane", &pid))
             .resizable(true)
             .default_size(380.0)
             .size_range(280.0..=640.0)
@@ -748,16 +792,15 @@ impl App {
             .show_collapsible(ui, &mut open, |ui| self.curl_pane(ui));
         if open != was_open && fits {
             // kéo mép panel quá nhỏ thì egui đóng nó: nhớ lại như khi bấm nút
-            self.settings.curl_pane = open;
-            self.settings.save();
+            self.set_view(|v| v.curl_pane = open, |s, v| s.curl_pane = v.curl_pane);
         }
         // the request keeps room for all its controls and a few lines of the script / body
         // editor; below that the divider stops (it never covers them), the response keeps 120
         let total = ui.available_height();
         let req_min = 10.0 + self.req_fixed_h + TAB_MIN_H + 6.0;
         let max_req = (total - RESP_MIN_H).max(req_min);
-        let default_h = (total * self.settings.split).clamp(req_min, max_req);
-        let r = egui::Panel::top("request_part")
+        let default_h = (total * self.view().split).clamp(req_min, max_req);
+        let r = egui::Panel::top(("request_part", &pid))
             .resizable(true)
             .default_size(default_h)
             .size_range(req_min..=max_req)
@@ -767,8 +810,11 @@ impl App {
         if (h - self.req_height).abs() > 1.0 && !ui.input(|i| i.pointer.any_down()) {
             self.req_height = h;
             if total > 0.0 {
-                // held for this window only (a new window starts at a third again)
-                self.settings.split = (h / total).clamp(0.15, 0.9);
+                // held for this tab only (a new tab starts at a third again)
+                let split = (h / total).clamp(0.15, 0.9);
+                if let Some(p) = self.project_mut() {
+                    p.view.split = split;
+                }
             }
         }
         let fill = {
@@ -881,10 +927,10 @@ impl App {
         let url_id = egui::Id::unique(("url", &key));
         ui.horizontal(|ui| {
             // ô URL lấy đúng phần còn lại để nút Gửi chạm lề phải của pane, cùng mép với nút Lưu
-            let send_label = if sending { tr!("req.cancel") } else { tr!("req.send") };
+            // Send / Cancel: icon only, the name in the tooltip
             let send_look = if sending { widgets::Look::Plain } else { widgets::Look::Accent };
             let gap = ui.spacing().item_spacing.x;
-            let right_w = widgets::tool_button_width(ui, Some(&send_label), send_look) + gap;
+            let right_w = widgets::tool_button_width(ui, None, send_look) + gap;
             let w = (ui.available_width() - right_w).max(200.0);
             let v = ui.visuals().clone();
             let focused = ctx.memory(|m| m.has_focus(url_id));
@@ -924,11 +970,11 @@ impl App {
                 });
             if sending {
                 let stop = |p: &egui::Painter, r: Rect, c: Color32| icons::paint(p, r, Icon::Close, c);
-                if widgets::tool_button(ui, stop, Some(&tr!("req.cancel")), true, widgets::Look::Plain).on_hover_text("Esc").clicked() {
+                if widgets::tool_button(ui, stop, None, true, widgets::Look::Plain).on_hover_text(format!("{} (Esc)", tr!("req.cancel"))).clicked() {
                     out.push(Action::Cancel);
                 }
-            } else if widgets::tool_button(ui, widgets::paint_send, Some(&tr!("req.send")), true, widgets::Look::Accent)
-                .on_hover_text("Ctrl+Enter")
+            } else if widgets::tool_button(ui, widgets::paint_send, None, true, widgets::Look::Accent)
+                .on_hover_text(format!("{} (Ctrl+Enter)", tr!("req.send")))
                 .clicked()
             {
                 out.push(Action::Send);
@@ -1043,6 +1089,20 @@ impl App {
             self.toast = Some((tr!("toast.copied"), std::time::Instant::now()));
         }
         ui.add_space(4.0);
+        // opened from the history: say whose answer this is
+        if let Some(f) = &it.from_history {
+            let c = w11ui::tokens::colors(ui.visuals());
+            w11ui::tokens::infobar_frame(ui.visuals(), c.accent, true).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(w11ui::tokens::ICON_MD, w11ui::tokens::ICON_MD), Sense::hover());
+                    icons::paint(ui.painter(), r, Icon::Clock, c.accent);
+                    ui.label(RichText::new(tr!("hist.title", t = history::when(f.time))).strong());
+                    ui.label(RichText::new(f.note.clone().unwrap_or_else(|| tr!("hist.hint"))).color(c.text_secondary));
+                });
+            });
+            ui.add_space(6.0);
+        }
         if it.resp_tab == RespTab::Scripts && !it.reports.is_empty() {
             reports_ui(ui, &it.reports);
             return;
