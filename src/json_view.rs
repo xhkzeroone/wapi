@@ -17,51 +17,18 @@ pub enum Kind {
     Fold,
 }
 
-pub struct Palette {
-    pub punct: Color32,
-    pub key: Color32,
-    pub str: Color32,
-    pub num: Color32,
-    pub bool: Color32,
-    pub null: Color32,
-    pub fold: Color32,
-}
+/// The shared JSON colours (wjson, wapi): `w11ui::json::highlight`.
+pub use w11ui::json::highlight::Palette;
 
-impl Palette {
-    pub fn new(dark: bool) -> Palette {
-        if dark {
-            Palette {
-                punct: Color32::from_gray(0xc8),
-                key: Color32::from_rgb(0x7c, 0xb7, 0xf5),
-                str: Color32::from_rgb(0x8f, 0xd1, 0x7a),
-                num: Color32::from_rgb(0xf0, 0xb3, 0x6b),
-                bool: Color32::from_rgb(0xd0, 0x9a, 0xf5),
-                null: Color32::from_gray(0x90),
-                fold: Color32::from_gray(0x9a),
-            }
-        } else {
-            Palette {
-                punct: Color32::from_gray(0x40),
-                key: Color32::from_rgb(0x00, 0x55, 0xa8),
-                str: Color32::from_rgb(0x1a, 0x7f, 0x37),
-                num: Color32::from_rgb(0xa8, 0x50, 0x00),
-                bool: Color32::from_rgb(0x82, 0x2d, 0xb8),
-                null: Color32::from_gray(0x70),
-                fold: Color32::from_gray(0x80),
-            }
-        }
-    }
-
-    pub fn of(&self, k: Kind) -> Color32 {
-        match k {
-            Kind::Punct => self.punct,
-            Kind::Key => self.key,
-            Kind::Str => self.str,
-            Kind::Num => self.num,
-            Kind::Bool => self.bool,
-            Kind::Null => self.null,
-            Kind::Fold => self.fold,
-        }
+fn color(p: &Palette, k: Kind) -> Color32 {
+    match k {
+        Kind::Punct => p.punct,
+        Kind::Key => p.key,
+        Kind::Str => p.str,
+        Kind::Num => p.num,
+        Kind::Bool => p.bool,
+        Kind::Null => p.null,
+        Kind::Fold => p.meta,
     }
 }
 
@@ -236,7 +203,7 @@ impl JsonView {
                     }
                     if let Some(open) = line.fold {
                         let c = Rect::from_center_size(pos2(x0 - 9.0, rect.center().y), vec2(9.0, 9.0));
-                        let col = if resp.hovered() { v.strong_text_color() } else { pal.fold };
+                        let col = if resp.hovered() { v.strong_text_color() } else { pal.meta };
                         let pts = if open {
                             vec![c.left_top() + vec2(0.0, 2.0), c.right_top() + vec2(0.0, 2.0), c.center_bottom() - vec2(0.0, 1.0)]
                         } else {
@@ -246,7 +213,7 @@ impl JsonView {
                     }
                     let mut job = LayoutJob::default();
                     for (t, k) in &line.spans {
-                        job.append(t, 0.0, TextFormat { font_id: font.clone(), color: pal.of(*k), ..Default::default() });
+                        job.append(t, 0.0, TextFormat { font_id: font.clone(), color: color(&pal, *k), ..Default::default() });
                     }
                     let g = ui.fonts_mut(|f| f.layout_job(job));
                     ui.painter().galley(pos2(x0, rect.top() + 1.5), g, Color32::WHITE);
@@ -319,7 +286,7 @@ pub enum Action {
     CollapseAll,
 }
 
-/// `$.orders[0].id` from `/orders/0/id`.
+/// `$.orders[0].id` from `/orders/0/id` (keys written as in wjson: `.name` or `['a b']`).
 pub fn pointer_to_path(ptr: &str, root: &Value) -> String {
     let mut out = String::from("$");
     let mut cur = root;
@@ -331,12 +298,7 @@ pub fn pointer_to_path(ptr: &str, root: &Value) -> String {
                 cur = key.parse::<usize>().ok().and_then(|i| a.get(i)).unwrap_or(&Value::Null);
             }
             Value::Object(o) => {
-                if !key.is_empty() && key.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                    out.push('.');
-                    out.push_str(&key);
-                } else {
-                    out.push_str(&format!("[{}]", esc(&key)));
-                }
+                w11ui::json::path::push_key(&mut out, &key);
                 cur = o.get(&key).unwrap_or(&Value::Null);
             }
             _ => {}
@@ -367,80 +329,48 @@ fn fold_deep(v: &Value, ptr: &str, depth: usize, out: &mut HashSet<String>) {
     }
 }
 
-/// Colours for JSON text being edited (the Body tab), as a layout job.
+/// Colours for JSON text being edited (the Body tab), as a layout job: the shared JSON
+/// colouring of `w11ui::json::highlight`, with `{{var}}` (in strings or not) in `var_color`.
 pub fn highlight_json(text: &str, font: FontId, dark: bool, var_color: Color32) -> LayoutJob {
+    use w11ui::json::highlight::{State, tokens};
     let pal = Palette::new(dark);
+    let mut toks = vec![];
+    tokens(text, State::Normal, &mut toks);
+    let vars: Vec<std::ops::Range<usize>> = crate::vars::spans(text).into_iter().map(|(r, _)| r).collect();
     let mut job = LayoutJob::default();
-    let b = text.as_bytes();
-    let mut i = 0;
-    let push = |job: &mut LayoutJob, s: &str, c: Color32| {
-        job.append(s, 0.0, TextFormat { font_id: font.clone(), color: c, ..Default::default() });
-    };
-    while i < b.len() {
-        let c = b[i];
-        if c == b'"' {
-            let start = i;
-            i += 1;
-            while i < b.len() && b[i] != b'"' {
-                if b[i] == b'\\' {
-                    i += 1;
-                }
-                i += 1;
-            }
-            i = (i + 1).min(b.len());
-            // a key when the next non-space is ':'
-            let mut j = i;
-            while j < b.len() && (b[j] == b' ' || b[j] == b'\t') {
-                j += 1;
-            }
-            let kind = if j < b.len() && b[j] == b':' { pal.key } else { pal.str };
-            push_vars(&mut job, &text[start..i], kind, var_color, &font);
-        } else if c == b'-' || c.is_ascii_digit() {
-            let start = i;
-            while i < b.len() && (b[i].is_ascii_alphanumeric() || b"+-.".contains(&b[i])) {
-                i += 1;
-            }
-            push(&mut job, &text[start..i], pal.num);
-        } else if c.is_ascii_alphabetic() {
-            let start = i;
-            while i < b.len() && b[i].is_ascii_alphanumeric() {
-                i += 1;
-            }
-            let w = &text[start..i];
-            let col = match w {
-                "true" | "false" => pal.bool,
-                "null" => pal.null,
-                _ => pal.punct,
-            };
-            push(&mut job, w, col);
-        } else if c == b'{' && b.get(i + 1) == Some(&b'{') {
-            // a {{var}} outside quotes
-            let start = i;
-            match text[i..].find("}}") {
-                Some(e) => i += e + 2,
-                None => i = b.len(),
-            }
-            push(&mut job, &text[start..i], var_color);
-        } else {
-            let start = i;
-            i += 1;
-            while i < b.len() && !b"\"-{".contains(&b[i]) && !b[i].is_ascii_alphanumeric() {
-                i += 1;
-            }
-            push(&mut job, &text[start..i], pal.punct);
+    let mut push = |s: &str, c: Color32| {
+        if !s.is_empty() {
+            job.append(s, 0.0, TextFormat { font_id: font.clone(), color: c, ..Default::default() });
         }
+    };
+    let mut v = 0;
+    let mut at = 0;
+    for (r, t) in toks {
+        let c = pal.of(t);
+        let mut from = r.start.max(at);
+        while from < r.end {
+            while v < vars.len() && vars[v].end <= from {
+                v += 1;
+            }
+            match vars.get(v) {
+                Some(var) if var.start <= from => {
+                    let to = var.end.min(r.end);
+                    push(&text[from..to], var_color);
+                    from = to;
+                }
+                Some(var) if var.start < r.end => {
+                    push(&text[from..var.start], c);
+                    from = var.start;
+                }
+                _ => {
+                    push(&text[from..r.end], c);
+                    from = r.end;
+                }
+            }
+        }
+        at = at.max(r.end);
     }
     job
-}
-
-fn push_vars(job: &mut LayoutJob, s: &str, base: Color32, var: Color32, font: &FontId) {
-    let mut last = 0;
-    for (r, _) in crate::vars::spans(s) {
-        job.append(&s[last..r.start], 0.0, TextFormat { font_id: font.clone(), color: base, ..Default::default() });
-        job.append(&s[r.clone()], 0.0, TextFormat { font_id: font.clone(), color: var, ..Default::default() });
-        last = r.end;
-    }
-    job.append(&s[last..], 0.0, TextFormat { font_id: font.clone(), color: base, ..Default::default() });
 }
 
 #[cfg(test)]
@@ -464,5 +394,21 @@ mod tests {
         assert_eq!(text(&v), vec!["{", "  \"id\": 42,", "  \"name\": \"Lan\",", "  \"orders\": [ … 3 ]", "}"]);
         assert_eq!(pointer_to_path("/orders/1", v.value()), "$.orders[1]");
         assert_eq!(v.value_text("/name").unwrap(), "Lan");
+        assert_eq!(pointer_to_path("/a b/0", &serde_json::json!({"a b": [1]})), "$['a b'][0]");
+    }
+
+    #[test]
+    fn vars_keep_their_colour() {
+        let var = Color32::from_rgb(1, 2, 3);
+        let job = highlight_json(r#"{"id": {{id}}, "name": "x{{who}}y"}"#, FontId::monospace(13.0), true, var);
+        assert_eq!(job.text, r#"{"id": {{id}}, "name": "x{{who}}y"}"#);
+        let of = |w: &str| {
+            let at = job.text.find(w).unwrap();
+            job.sections.iter().find(|s| (s.byte_range.start.0..s.byte_range.end.0).contains(&at)).unwrap().format.color
+        };
+        assert_eq!(of("{{id}}"), var);
+        assert_eq!(of("{{who}}"), var);
+        assert_eq!(of("y\""), Palette::new(true).str);
+        assert_eq!(of("\"name\""), Palette::new(true).key);
     }
 }
