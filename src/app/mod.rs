@@ -843,8 +843,13 @@ impl eframe::App for App {
         let mut out: Vec<Action> = vec![];
         self.title_bar(ui);
         let menus = menu::build(&self.menu_state());
-        self.tool_bar(ui, &menus, &mut out);
-        if self.view().status_bar {
+        // tab Start: không có lệnh nào của project, nên không có thanh công cụ (còn menu nếu chưa
+        // nằm ở global menu) và không có thanh trạng thái
+        let global = self.menu.as_ref().is_some_and(|m| m.is_shown());
+        if !(self.on_start() && global) {
+            self.tool_bar(ui, &menus, &mut out);
+        }
+        if self.view().status_bar && !self.on_start() {
             self.status_bar(ui);
         }
         if self.on_start() {
