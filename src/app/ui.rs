@@ -473,6 +473,7 @@ impl App {
             .size_range(180.0..=480.0)
             .frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(w11ui::tokens::margin_sidebar()))
             .show(ui, |ui| {
+                let ui = &mut w11ui::chrome::contained(ui); // chỉ người dùng đổi cỡ panel
                 let pid = self.projects[self.active].id.clone();
                 // search box and "+"
                 ui.horizontal(|ui| {
@@ -789,7 +790,7 @@ impl App {
             .size_range(280.0..=640.0)
             // lề trên như pane request bên cạnh, để hai hàng tiêu đề thẳng nhau
             .frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin { top: 10, ..w11ui::tokens::margin_pane() }))
-            .show_collapsible(ui, &mut open, |ui| self.curl_pane(ui));
+            .show_collapsible(ui, &mut open, |ui| w11ui::chrome::contain(ui, |ui| self.curl_pane(ui)));
         if open != was_open && fits {
             // kéo mép panel quá nhỏ thì egui đóng nó: nhớ lại như khi bấm nút
             self.set_view(|v| v.curl_pane = open, |s, v| s.curl_pane = v.curl_pane);
@@ -805,7 +806,7 @@ impl App {
             .default_size(default_h)
             .size_range(req_min..=max_req)
             .frame(egui::Frame::new().inner_margin(egui::Margin { left: w11ui::tokens::INSET_PANE, right: w11ui::tokens::INSET_PANE, top: 10, bottom: 6 }))
-            .show(ui, |ui| self.request_editor(ui));
+            .show(ui, |ui| w11ui::chrome::contain(ui, |ui| self.request_editor(ui)));
         let h = r.response.rect.height();
         if (h - self.req_height).abs() > 1.0 && !ui.input(|i| i.pointer.any_down()) {
             self.req_height = h;
