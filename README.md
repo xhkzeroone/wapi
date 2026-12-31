@@ -27,7 +27,7 @@ In an existing clone, `git submodule update --init` fetches `w11ui/`.
 
 Command line: `wapi [FOLDER | FILE.req.json]…`. A folder opens as a project tab; a request file
 opens its project and selects it. When a window is already open, they open in it as new tabs
-(single instance, through `w11ui::instance`). `wapi --new-window` always opens a new window.
+(single instance, through `w11ui::instance`). That window is brought to the front; when it cannot be (on Wayland, started without an activation token, e.g. from a terminal), a new window opens instead. `wapi --new-window` always opens a new window.
 
 ## Try it
 
